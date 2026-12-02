@@ -1,17 +1,20 @@
 import { memo, useRef, useState, useCallback, useEffect, useMemo } from "react";
-import { Brush, Cloud, Crosshair, Eye, Grid3x3, ImagePlus, Loader2, Minus, MonitorPlay, Plus, RotateCcw, Trash2, Undo2, X, ZoomIn } from "lucide-react";
+import { Brush, Cloud, Crosshair, Flashlight, Grid3x3, ImagePlus, Loader2, Minus, MonitorPlay, Plus, RotateCcw, Ruler, TimerReset, Trash2, Undo2, Users, X, ZoomIn } from "lucide-react";
 import { useScenarioBlocksData } from "@/hooks/scenarios/useScenarioBlocksData";
 import { readTokenFaceFromCombatant, type Combatant, type EncounterEntry, type FogRevealStamp, type MapToken } from "./types";
-import { CONDITION_OPTIONS, MAX_EXPLORED_CELLS, defaultTokenVision, type BattleMapGrid, type TokenVision, type VisionState } from "./types";
+import { CONDITION_OPTIONS, MAX_EXPLORED_CELLS, defaultTorchVision, type BattleMapGrid, type TokenVision, type VisionState } from "./types";
 import { VisionPanel } from "./VisionPanel";
-import { coneTip, conePolygonPoints, directionFromMove, directionTowards, drawVisionReveal, visibleCellKeys } from "./visionMath";
+import { coneTip, conePolygonPoints, directionFromMove, directionTowards, drawVisionReveal, quantizeDirection, visibleCellKeys } from "./visionMath";
 import { GridOverlay } from "./GridOverlay";
 import { GridSettingsPanel } from "./GridSettingsPanel";
-import { computeMoveTrails, gridFromCalibration, snapToCell, type MapPoint } from "./gridMath";
+import { autoFitGrid, computeMoveTrails, fitGridColumns, gridFromCalibration, snapToCell, type MapPoint } from "./gridMath";
 import { MoveTrailsOverlay } from "./MoveTrailsOverlay";
+import { BATTLEMAP_CHANNEL, FacingMarker, tokenRingClass, type BattleMapBroadcast, type BattleMapPing } from "./battleMapShared";
 import { StreamRevealButton, StreamRevealControl, StreamRevealPicker } from "@/components/stream/StreamRevealControl";
 import { useStreamReveal } from "@/hooks/scenarios/useStreamReveal";
-import { candidatesFromCombatants, characterRevealKind, createReveal } from "@/lib/streamReveal";
+import { openAppWindow } from "@/lib/appWindow";
+import { STREAM_WINDOW_NAME } from "@/lib/streamReveal";
+import { candidatesFromCombatants, characterRevealKind, createReveal, partyCandidatesFromCombatants } from "@/lib/streamReveal";
 
 interface BattleMapProps {
   chapitreId?: string;
@@ -39,58 +42,18 @@ interface BattleMapProps {
   // Session partagée : ping émis localement, et ping reçu d'un autre MJ.
   onPing?: (ping: { id: number; x: number; y: number }) => void;
   remotePing?: { id: number; x: number; y: number } | null;
+  /** Double-clic sur un jeton : ouvre la fiche du combattant. */
+  onOpenCombatant?: (combatantId: string) => void;
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
-export function tokenRingClass(type: string) {
-  if (type === "pj") return "border-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.6)]";
-  if (type === "familier") return "border-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]";
-  if (type === "monster") return "border-red-400 shadow-[0_0_8px_rgba(248,113,113,0.6)]";
-  return "border-purple-400 shadow-[0_0_8px_rgba(192,132,252,0.6)]";
-}
-
-export const BATTLEMAP_CHANNEL = "spellbound-battlemap";
 export type { FogRevealStamp } from "./types";
+// eslint-disable-next-line react-refresh/only-export-components
+export { BATTLEMAP_CHANNEL, FacingMarker, tokenRingClass, type BattleMapBroadcast, type BattleMapPing } from "./battleMapShared";
 
 interface FogRevealPath {
   id: number;
   r: number;
   points: Array<{ x: number; y: number }>;
-}
-
-export interface BattleMapBroadcast {
-  type: "update";
-  imageUrl: string | null;
-  mapTokens: MapToken[];
-  combatants: Combatant[];
-  encounters: EncounterEntry[];
-  activeCombatantId: string | null;
-  tokenSize: number;
-  tokenSizePct?: number;
-  zoom: number;
-  pan: { x: number; y: number };
-  fogEnabled: boolean;
-  fogReveals: FogRevealStamp[];
-  showNameTags?: boolean;
-  dragPreviewToken?: { combatantId: string; x: number; y: number } | null;
-  dragPreviewTokens?: Record<string, { x: number; y: number }> | null;
-  /** Quadrillage à afficher aux joueurs (null : masqué). */
-  grid?: BattleMapGrid | null;
-  /** Trajets du tour : points de départ des jetons visibles (null : rien à afficher)… */
-  moveOrigins?: Record<string, { x: number; y: number }> | null;
-  /** …et règles de la grille pour les mesurer (même si la grille est masquée aux joueurs). */
-  moveGrid?: BattleMapGrid | null;
-  /** Vision des PJ : cases déjà vues et cônes (null : vision dynamique inactive)… */
-  vision?: { explored: string[]; tokens: Record<string, TokenVision> } | null;
-  /** …et géométrie de la grille pour les placer. */
-  visionGrid?: BattleMapGrid | null;
-}
-
-export interface BattleMapPing {
-  type: "ping";
-  id: number;
-  x: number;
-  y: number;
 }
 
 export interface TokenNameTagMetrics {
@@ -111,6 +74,17 @@ export function getTokenNameTagMetrics(tokenSize: number): TokenNameTagMetrics {
 }
 
 const FOG_STAMP_LIMIT = 20000;
+const FOG_BRUSH_MIN = 0.5;
+const FOG_BRUSH_MAX = 16;
+const FOG_BRUSH_PRESETS: Array<{ size: number; label: string }> = [
+  { size: 0.5, label: "XS" },
+  { size: 1.5, label: "S" },
+  { size: 4, label: "M" },
+  { size: 8, label: "L" },
+  { size: 16, label: "XL" },
+];
+/** Durée d'affichage des mesures de déplacement après le lâcher d'un jeton. */
+const MOVE_TRAILS_LINGER_MS = 3000;
 const FOG_PATH_LIMIT = 2500;
 
 type ImgRect = { left: number; top: number; width: number; height: number };
@@ -121,7 +95,10 @@ interface MapTokenMarkerProps {
   isActive: boolean;
   tokenSize: number;
   isSelected: boolean;
+  /** Sens du regard (torche), en degrés ; null : pas de repère. */
+  facing?: number | null;
   onPointerDown: (e: React.PointerEvent, token: MapToken) => void;
+  onDoubleClick?: (combatantId: string) => void;
   setTokenEl: (id: string) => (el: HTMLDivElement | null) => void;
 }
 
@@ -131,7 +108,9 @@ const MapTokenMarker = memo(function MapTokenMarker({
   isActive,
   tokenSize,
   isSelected,
+  facing,
   onPointerDown,
+  onDoubleClick,
   setTokenEl,
 }: MapTokenMarkerProps) {
   const activeConditions = CONDITION_OPTIONS.filter((o) => combatant.conditions.includes(o.key));
@@ -145,7 +124,9 @@ const MapTokenMarker = memo(function MapTokenMarker({
       style={{ left: `${token.x}%`, top: `${token.y}%`, transform: "translate(-50%, -50%)", zIndex: 20 }}
       className="absolute group/token select-none touch-none"
       onPointerDown={(e) => onPointerDown(e, token)}
+      onDoubleClick={onDoubleClick ? () => onDoubleClick(token.combatantId) : undefined}
     >
+      {facing !== null && facing !== undefined && <FacingMarker facing={facing} tokenSize={tokenSize} />}
       {isActive && (
         <div className="absolute rounded-full border-2 border-amber-400 animate-ping pointer-events-none opacity-75" style={{ inset: -6, width: tokenSize + 12, height: tokenSize + 12 }} />
       )}
@@ -184,7 +165,7 @@ function computeContainRect(containerW: number, containerH: number, nw: number, 
   return { left: (containerW - w) / 2, top: (containerH - h) / 2, width: w, height: h };
 }
 
-function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters, mapTokens, onUpdateTokens, activeCombatantId, fogEnabled, fogReveals: fogRevealsProp, onFogEnabledChange, onFogRevealsChange, grid, onGridChange, vision, onVisionChange, visionRangeHints, onDragPreviewChange, remoteDragPreview, onPing, remotePing }: BattleMapProps) {
+function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters, mapTokens, onUpdateTokens, activeCombatantId, fogEnabled, fogReveals: fogRevealsProp, onFogEnabledChange, onFogRevealsChange, grid, onGridChange, vision, onVisionChange, visionRangeHints, onDragPreviewChange, remoteDragPreview, onPing, remotePing, onOpenCombatant }: BattleMapProps) {
   const scenarioBlocksData = useScenarioBlocksData();
   const inputRef = useRef<HTMLInputElement>(null);
   const mapZoneRef = useRef<HTMLDivElement>(null);
@@ -202,11 +183,14 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
   const [isDragOver, setIsDragOver] = useState(false);
   const [playerTabOpen, setPlayerTabOpen] = useState(false);
 
-  // Révélation de la rencontre sur l'écran streaming (monstres et PNJ visibles).
+  // Révélations sur l'écran streaming : la rencontre (monstres et PNJ visibles)
+  // et la compagnie (PJ visibles).
   const streamReveal = useStreamReveal();
   const encounterSource = `encounter:${chapitreId ?? "none"}`;
+  const partySource = `party:${chapitreId ?? "none"}`;
   const encounterCandidates = useMemo(() => candidatesFromCombatants(combatants), [combatants]);
-  const [isRevealPickerOpen, setIsRevealPickerOpen] = useState(false);
+  const partyCandidates = useMemo(() => partyCandidatesFromCombatants(combatants), [combatants]);
+  const [revealPicker, setRevealPicker] = useState<"encounter" | "party" | null>(null);
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -242,7 +226,8 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
     return ordered;
   }, []);
 
-  const [fogBrushSize, setFogBrushSize] = useState(6);
+  // Pinceau du brouillard : rayon en % du petit côté de l'image, le plus fin par défaut.
+  const [fogBrushSize, setFogBrushSize] = useState(FOG_BRUSH_MIN);
   const [fogPaths, setFogPaths] = useState<FogRevealPath[]>(() => fogRevealsToPaths(fogRevealsProp));
   const [isFogEditMode, setIsFogEditMode] = useState(false);
   const fogCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -295,6 +280,27 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
     [grid, isCalibrating],
   );
 
+  const enableGrid = useCallback(() => {
+    onGridChange({
+      ...grid,
+      enabled: true,
+      showToPlayers: true,
+      ...(grid.autoFit && imgAspect ? autoFitGrid(grid.cellSize, imgAspect) : {}),
+    });
+  }, [grid, imgAspect, onGridChange]);
+  // Calage automatique : recalé quand la carte change de proportions (nouvelle image).
+  useEffect(() => {
+    if (!grid.enabled || !grid.autoFit || !imgAspect) return;
+    const fitted = autoFitGrid(grid.cellSize, imgAspect);
+    const columns = Math.round(100 / grid.cellSize);
+    const target = fitGridColumns(columns, imgAspect);
+    const isFitted =
+      Math.abs(100 / grid.cellSize - columns) < 1e-6 &&
+      Math.abs(grid.offsetX) < 1e-6 &&
+      Math.abs(grid.offsetY - target.offsetY) < 1e-3;
+    if (!isFitted) onGridChange({ ...grid, ...fitted });
+  }, [grid, imgAspect, onGridChange]);
+
   // ── Déplacements sur la grille ───────────────────────────────────────────────
   const snapActive = grid.enabled && grid.snapTokens && imgAspect !== null && !isCalibrating;
   const snapPosition = useCallback(
@@ -313,39 +319,77 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
     turnKey: null,
     origins: {},
   });
-  // Trajets affichés : ceux du tour en cours, ou celui d'un glissement hors combat.
+  // Les mesures ne s'affichent que pendant un glissement et quelques secondes après
+  // le lâcher ; le décompte, lui, est conservé jusqu'au tour suivant ou à sa remise à zéro.
+  const [trailsLinger, setTrailsLinger] = useState(false);
+  const trailsLingerTimerRef = useRef<number | null>(null);
+  const lingerTrails = useCallback(() => {
+    if (trailsLingerTimerRef.current !== null) window.clearTimeout(trailsLingerTimerRef.current);
+    setTrailsLinger(true);
+    trailsLingerTimerRef.current = window.setTimeout(() => {
+      trailsLingerTimerRef.current = null;
+      setTrailsLinger(false);
+    }, MOVE_TRAILS_LINGER_MS);
+  }, []);
+  useEffect(() => () => {
+    if (trailsLingerTimerRef.current !== null) window.clearTimeout(trailsLingerTimerRef.current);
+  }, []);
+  const resetMoveCount = useCallback(() => {
+    if (trailsLingerTimerRef.current !== null) window.clearTimeout(trailsLingerTimerRef.current);
+    trailsLingerTimerRef.current = null;
+    setTrailsLinger(false);
+    setTurnMoves({ turnKey: activeCombatantId ?? null, origins: {} });
+  }, [activeCombatantId]);
+  // Trajets affichés : ceux du tour en cours (ou d'un glissement hors combat), temporairement.
   const visibleMoveOrigins = useMemo(() => {
-    const isCurrentTurn = turnMoves.turnKey !== null && turnMoves.turnKey === (activeCombatantId ?? null);
-    return grid.enabled && (isCurrentTurn || isDraggingToken) ? turnMoves.origins : null;
-  }, [grid.enabled, turnMoves, activeCombatantId, isDraggingToken]);
-  // Écran streaming : sans les combattants cachés aux joueurs.
+    const isCurrentTurn = turnMoves.turnKey === (activeCombatantId ?? null);
+    return grid.enabled && (isDraggingToken || (trailsLinger && isCurrentTurn)) ? turnMoves.origins : null;
+  }, [grid.enabled, turnMoves, activeCombatantId, isDraggingToken, trailsLinger]);
+  // Écran streaming : sans les combattants cachés aux joueurs, et seulement si le MJ le permet.
   const playerMoveOrigins = useMemo(() => {
-    if (!visibleMoveOrigins) return null;
+    if (!visibleMoveOrigins || !grid.showMovesToPlayers) return null;
     const hiddenIds = new Set(combatants.filter((c) => c.hidden).map((c) => c.id));
     const visible = Object.fromEntries(Object.entries(visibleMoveOrigins).filter(([id]) => !hiddenIds.has(id)));
     return Object.keys(visible).length ? visible : null;
-  }, [visibleMoveOrigins, combatants]);
+  }, [visibleMoveOrigins, grid.showMovesToPlayers, combatants]);
   const moveGrid = grid.enabled ? grid : null;
 
   // ── Vision des PJ (cônes dans le brouillard) ─────────────────────────────────
-  const visionActive = fogEnabled && vision.enabled && imgAspect !== null;
+  // La torche ne s'utilise qu'avec le quadrillage : portée et regard se lisent en cases.
+  const visionActive = fogEnabled && vision.enabled && grid.enabled && imgAspect !== null;
   // Orientation en cours de réglage à la poignée : envoyée au relâcher seulement.
   const [rotatingCone, setRotatingCone] = useState<{ id: string; direction: number } | null>(null);
-  // Cône de chaque PJ visible sur la carte : réglage enregistré, sinon portée du peuple.
-  // Pendant un glissement, il suit le jeton et s'oriente dans le sens du mouvement.
+  // Sens du dernier pas de chaque jeton glissé localement (le regard suit le mouvement).
+  const [dragDirections, setDragDirections] = useState<Record<string, number>>({});
+  const dragDirectionsRef = useRef<Record<string, number>>({});
+  // Diamètre d'un jeton, en cases : la torche par défaut lui est proportionnelle.
+  const tokenCells = useMemo(() => {
+    if (!imgLocalRect || !(imgLocalRect.width > 0) || !(grid.cellSize > 0)) return 1;
+    return tokenSize / ((grid.cellSize / 100) * imgLocalRect.width);
+  }, [imgLocalRect, grid.cellSize, tokenSize]);
+  const defaultTorch = useMemo(() => defaultTorchVision(tokenCells), [tokenCells]);
+  // Torche de chaque PJ visible sur la carte : réglage enregistré, sinon la plus petite,
+  // proportionnelle au jeton. Pendant un glissement, elle suit le jeton et s'oriente
+  // dans le sens du mouvement (8 directions sur la grille).
   const pjCones = useMemo(() => {
     if (!visionActive || !imgAspect) return [];
     return mapTokens.flatMap((token) => {
       const combatant = combatants.find((c) => c.id === token.combatantId);
       if (!combatant || combatant.type !== "pj" || combatant.hidden) return [];
-      let cone: TokenVision = vision.tokens[token.combatantId] ?? defaultTokenVision(visionRangeHints?.[token.combatantId]);
+      let cone: TokenVision = { ...(vision.tokens[token.combatantId] ?? defaultTorch), width: tokenCells };
       const preview = dragPreviewTokens?.[token.combatantId];
-      const moveDirection = preview ? directionFromMove(token, preview, imgAspect) : null;
+      const rawMove = preview ? directionFromMove(token, preview, imgAspect) : null;
+      const moveDirection = dragDirections[token.combatantId] ?? (rawMove === null ? null : quantizeDirection(rawMove));
       if (moveDirection !== null) cone = { ...cone, direction: moveDirection };
       if (rotatingCone?.id === token.combatantId) cone = { ...cone, direction: rotatingCone.direction };
       return [{ id: token.combatantId, name: combatant.name, origin: preview ?? { x: token.x, y: token.y }, vision: cone }];
     });
-  }, [visionActive, imgAspect, mapTokens, combatants, vision.tokens, visionRangeHints, dragPreviewTokens, rotatingCone]);
+  }, [visionActive, imgAspect, mapTokens, combatants, vision.tokens, defaultTorch, tokenCells, dragPreviewTokens, dragDirections, rotatingCone]);
+  const facingById = useMemo(() => {
+    const byId: Record<string, number> = {};
+    for (const cone of pjCones) if (cone.vision.angle < 360) byId[cone.id] = cone.vision.direction;
+    return byId;
+  }, [pjCones]);
   const playerVision = useMemo(
     () => (visionActive ? { explored: vision.explored, tokens: Object.fromEntries(pjCones.map((c) => [c.id, c.vision])) } : null),
     [visionActive, vision.explored, pjCones],
@@ -354,7 +398,12 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
   const selectedCone =
     visionActive && selectedTokenIds.size === 1 ? pjCones.find((c) => selectedTokenIds.has(c.id)) ?? null : null;
   const updateTokenVision = useCallback(
-    (id: string, next: TokenVision) => onVisionChange({ ...vision, tokens: { ...vision.tokens, [id]: next } }),
+    (id: string, next: TokenVision) => {
+      // La largeur suit la taille du jeton à l'affichage : inutile de l'enregistrer.
+      const { width: _width, ...stored } = next;
+      void _width;
+      onVisionChange({ ...vision, tokens: { ...vision.tokens, [id]: stored } });
+    },
     [vision, onVisionChange],
   );
   const forgetExplored = useCallback(() => {
@@ -501,7 +550,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
   const openPlayerView = () => {
     // On respecte le choix du MJ : ouvrir la vue joueur ne réactive plus le brouillard.
     const url = chapitreId ? `/battlemap?chapitreId=${encodeURIComponent(chapitreId)}` : "/battlemap";
-    window.open(url, "_blank", "noopener");
+    openAppWindow(url, STREAM_WINDOW_NAME);
     setPlayerTabOpen(true);
   };
 
@@ -567,7 +616,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
       setCalibration({ ...calibration, start: null, current: null });
       return;
     }
-    onGridChange({ ...grid, ...fitted, enabled: true });
+    onGridChange({ ...grid, ...fitted, enabled: true, autoFit: false });
     setCalibration(null);
   }, [calibration, imgAspect, grid, onGridChange]);
 
@@ -746,23 +795,31 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
         for (const [id, to] of Object.entries(positions)) {
           const cone = pjCones.find((c) => c.id === id);
           const from = mapTokens.find((t) => t.combatantId === id);
-          const direction = cone && from ? directionFromMove(from, to, imgAspect) : null;
-          if (cone && direction !== null) tokens = { ...tokens, [id]: { ...cone.vision, direction } };
+          const rawMove = cone && from ? directionFromMove(from, to, imgAspect) : null;
+          const direction = dragDirectionsRef.current[id] ?? (rawMove === null ? null : quantizeDirection(rawMove));
+          if (cone && direction !== null) {
+            const { width: _width, ...stored } = cone.vision;
+            void _width;
+            tokens = { ...tokens, [id]: { ...stored, direction } };
+          }
         }
         if (tokens !== vision.tokens) onVisionChange({ ...vision, tokens });
       }
       setDragPreviewTokens(positions);
+      lingerTrails();
     } else {
       setDragPreviewTokens(null);
     }
     channelRef.current?.postMessage(stateRef.current);
     onDragPreviewChangeRef.current?.(null);
+    dragDirectionsRef.current = {};
+    setDragDirections({});
     localCommitAtRef.current = Date.now();
     draggingRef.current = null;
     livePositionsRef.current = null;
     isDraggingTokenRef.current = false;
     setIsDraggingToken(false);
-  }, [mapTokens, onUpdateTokens, visionActive, imgAspect, vision, pjCones, onVisionChange]);
+  }, [mapTokens, onUpdateTokens, visionActive, imgAspect, vision, pjCones, onVisionChange, lingerTrails]);
 
   useEffect(() => {
     if (!isDraggingToken) return;
@@ -782,6 +839,25 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
           x: Math.max(1, Math.min(99, px - offset.x)),
           y: Math.max(1, Math.min(99, py - offset.y)),
         });
+      }
+      // Le regard suit le dernier pas : à droite, le cône regarde à droite ; vers le haut, en haut…
+      const previous = livePositionsRef.current;
+      const aspect = rect.width > 0 ? rect.height / rect.width : 1;
+      let directionsChanged = false;
+      const directions = { ...dragDirectionsRef.current };
+      for (const [tokenId, position] of Object.entries(nextPositions)) {
+        const from = previous?.[tokenId];
+        const step = from ? directionFromMove(from, position, aspect) : null;
+        if (step === null) continue;
+        const facing = quantizeDirection(step);
+        if (directions[tokenId] !== facing) {
+          directions[tokenId] = facing;
+          directionsChanged = true;
+        }
+      }
+      if (directionsChanged) {
+        dragDirectionsRef.current = directions;
+        setDragDirections(directions);
       }
       livePositionsRef.current = nextPositions;
       setDragPreviewTokens(nextPositions);
@@ -844,6 +920,8 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
       return { turnKey, origins };
     });
     livePositionsRef.current = initialPositions;
+    dragDirectionsRef.current = {};
+    setDragDirections({});
     isDraggingTokenRef.current = true;
     setDragPreviewTokens(initialPositions);
     setIsDraggingToken(true);
@@ -936,6 +1014,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
     const host = imgContainerRef.current;
     if (!host) return;
     const rect = host.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
     const x = ((clientX - rect.left) / rect.width) * 100;
     const y = ((clientY - rect.top) / rect.height) * 100;
     if (x < 0 || x > 100 || y < 0 || y > 100) return;
@@ -943,13 +1022,23 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
     const last = lastFogPointRef.current;
     const currentPath = fogPathsRef.current.find((path) => path.id === strokeId);
     const activeRadius = currentPath?.r ?? fogBrushSize;
-    const minStep = Math.max(0.35, activeRadius * 0.22);
+    // Pas en pixels écran : un tampon tous les ~40 % du rayon, pour un trait continu
+    // même avec le plus petit pinceau.
+    const radiusPx = (activeRadius / 100) * Math.min(rect.width, rect.height);
+    const stepPx = Math.max(1, radiusPx * 0.4);
+    const points: Array<{ x: number; y: number }> = [];
     if (last && last.strokeId === strokeId) {
-      const dx = x - last.x;
-      const dy = y - last.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist < minStep) return;
+      const dxPx = ((x - last.x) / 100) * rect.width;
+      const dyPx = ((y - last.y) / 100) * rect.height;
+      const distPx = Math.hypot(dxPx, dyPx);
+      if (distPx < stepPx) return;
+      // Mouvement rapide : on comble l'écart pour ne pas laisser de trous.
+      const steps = Math.min(200, Math.floor(distPx / stepPx));
+      for (let i = 1; i < steps; i++) {
+        points.push({ x: last.x + ((x - last.x) * i) / steps, y: last.y + ((y - last.y) * i) / steps });
+      }
     }
+    points.push({ x, y });
 
     lastFogPointRef.current = { x, y, strokeId };
 
@@ -959,10 +1048,26 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
 
       const updated = [...prev];
       const target = updated[index];
-      updated[index] = { ...target, points: [...target.points, { x, y }] };
+      updated[index] = { ...target, points: [...target.points, ...points] };
       return trimFogPaths(updated);
     });
   }, [fogBrushSize, trimFogPaths]);
+
+  // Aperçu du pinceau : cercle qui suit le pointeur sur la carte.
+  const fogBrushCursorRef = useRef<HTMLDivElement>(null);
+  const moveFogBrushCursor = useCallback((clientX: number, clientY: number) => {
+    const cursor = fogBrushCursorRef.current;
+    const host = imgContainerRef.current;
+    if (!cursor || !host) return;
+    const rect = host.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    cursor.style.left = `${((clientX - rect.left) / rect.width) * 100}%`;
+    cursor.style.top = `${((clientY - rect.top) / rect.height) * 100}%`;
+    cursor.style.display = "block";
+  }, []);
+  const hideFogBrushCursor = useCallback(() => {
+    if (fogBrushCursorRef.current) fogBrushCursorRef.current.style.display = "none";
+  }, []);
 
   const undoLastFogStroke = useCallback(() => {
     const current = fogPathsRef.current;
@@ -1022,11 +1127,12 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
   }, [isFogEditMode, fogEnabled, fogBrushSize, trimFogPaths]);
 
   const onFogPointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    moveFogBrushCursor(e.clientX, e.clientY);
     if (!isFogPaintingRef.current) return;
     e.preventDefault();
     e.stopPropagation();
     addFogRevealAt(e.clientX, e.clientY);
-  }, [addFogRevealAt]);
+  }, [addFogRevealAt, moveFogBrushCursor]);
 
   const onFogPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isFogPaintingRef.current) return;
@@ -1152,12 +1258,25 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                 <canvas
                   ref={fogCanvasRef}
                   className="absolute inset-0 z-25"
-                  style={{ pointerEvents: isFogEditMode && fogEnabled && !isPingMode ? "auto" : "none", opacity: 0.5 }}
+                  style={{ pointerEvents: isFogEditMode && fogEnabled && !isPingMode ? "auto" : "none", opacity: 0.5, cursor: isFogEditMode ? "none" : undefined }}
                   onPointerDown={onFogPointerDown}
                   onPointerMove={onFogPointerMove}
                   onPointerUp={onFogPointerUp}
                   onPointerCancel={onFogPointerUp}
+                  onPointerLeave={hideFogBrushCursor}
                 />
+                {isFogEditMode && fogEnabled && !isPingMode && imgLocalRect && (
+                  <div
+                    ref={fogBrushCursorRef}
+                    className="absolute z-26 rounded-full border border-cyan-200 bg-cyan-200/15 pointer-events-none shadow-[0_0_0_1px_rgba(0,0,0,0.6)]"
+                    style={{
+                      display: "none",
+                      width: Math.max(2, (fogBrushSize / 100) * Math.min(imgLocalRect.width, imgLocalRect.height) * 2),
+                      height: Math.max(2, (fogBrushSize / 100) * Math.min(imgLocalRect.width, imgLocalRect.height) * 2),
+                      transform: "translate(-50%, -50%)",
+                    }}
+                  />
+                )}
                 {mapPing && (
                   <div
                     key={mapPing.id}
@@ -1185,7 +1304,9 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                       isActive={isActive}
                       tokenSize={tokenSize}
                       isSelected={selectedTokenIds.has(token.combatantId)}
+                      facing={facingById[token.combatantId] ?? null}
                       onPointerDown={tokenPointerDown}
+                      onDoubleClick={onOpenCombatant}
                       setTokenEl={setTokenEl}
                     />
                     </div>
@@ -1201,6 +1322,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                   vision={selectedCone.vision}
                   metersPerCell={grid.metersPerCell}
                   peupleRange={visionRangeHints?.[selectedCone.id] ?? null}
+                  defaultVision={defaultTorch}
                   onChange={(next) => updateTokenVision(selectedCone.id, next)}
                 />
               </div>
@@ -1254,6 +1376,41 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                   {fogActionNotice}
                 </div>
               )}
+              {isFogEditMode && fogEnabled && (
+                <div
+                  className="absolute top-full mt-2 left-0 w-56 rounded-xl bg-[#1b1738]/95 backdrop-blur border border-white/15 shadow-2xl p-3 space-y-2"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onWheel={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-white/40">
+                    <span className="flex items-center gap-1.5"><Brush className="w-3 h-3 text-cyan-200" /> Pinceau</span>
+                    <span className="font-mono normal-case tracking-normal text-white/60">{fogBrushSize.toLocaleString("fr-FR")}</span>
+                  </div>
+                  <div className="grid grid-cols-5 p-0.5 rounded-lg bg-black/40 border border-white/10">
+                    {FOG_BRUSH_PRESETS.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setFogBrushSize(preset.size)}
+                        className={`px-1 py-1 rounded-md text-[11px] transition-colors ${fogBrushSize === preset.size ? "bg-white/15 text-white" : "text-white/45 hover:text-white/80"}`}
+                        title={`Taille ${preset.size.toLocaleString("fr-FR")}`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="range"
+                    min={FOG_BRUSH_MIN}
+                    max={FOG_BRUSH_MAX}
+                    step={0.5}
+                    value={fogBrushSize}
+                    onChange={(e) => setFogBrushSize(Number(e.target.value))}
+                    className="w-full accent-cyan-300 cursor-pointer"
+                    title="Taille du pinceau de brouillard"
+                  />
+                </div>
+              )}
               <div className="flex items-center gap-1 rounded-xl bg-black/60 backdrop-blur border border-white/15 p-1">
                 <button
                   onClick={() => {
@@ -1279,11 +1436,15 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                 </button>
                 <button
                   onClick={() => onVisionChange({ ...vision, enabled: !vision.enabled })}
-                  disabled={!fogEnabled}
-                  className={`p-1.5 rounded-lg border transition-colors ${vision.enabled && fogEnabled ? "bg-amber-500/25 border-amber-300/40 text-amber-200" : "bg-transparent border-white/10 text-white/60 hover:text-white"} ${!fogEnabled ? "opacity-40 cursor-not-allowed" : ""}`}
-                  title="Vision des PJ : cônes de vision et zones déjà vues"
+                  disabled={!fogEnabled || !grid.enabled}
+                  className={`p-1.5 rounded-lg border transition-colors ${visionActive ? "bg-amber-500/25 border-amber-300/40 text-amber-200" : "bg-transparent border-white/10 text-white/60 hover:text-white"} ${!fogEnabled || !grid.enabled ? "opacity-40 cursor-not-allowed" : ""}`}
+                  title={
+                    !grid.enabled
+                      ? "Torche des PJ : active d'abord le quadrillage"
+                      : "Torche des PJ : cônes de vision qui suivent le regard, zones déjà vues"
+                  }
                 >
-                  <Eye className="w-4 h-4" />
+                  <Flashlight className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => {
@@ -1323,7 +1484,11 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
               {/* flex : le bouton s'étire à la hauteur de la barre, comme ses voisins directs */}
               <div className="relative flex">
                 <button
-                  onClick={() => setIsGridPanelOpen((v) => !v)}
+                  onClick={() => {
+                    // Un clic sur la grille éteinte l'active aussitôt : visible et calée sur l'image.
+                    if (!grid.enabled) enableGrid();
+                    setIsGridPanelOpen((v) => !v || !grid.enabled);
+                  }}
                   className={`p-1.5 rounded-lg backdrop-blur border transition-colors ${grid.enabled ? "bg-amber-500/25 border-amber-300/40 text-amber-200" : "bg-black/60 border-white/20 text-white/70 hover:text-white"}`}
                   title="Quadrillage"
                 >
@@ -1341,10 +1506,33 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                         setCalibration({ cols: 1, rows: 1, start: null, current: null });
                       }}
                       onClose={() => setIsGridPanelOpen(false)}
+                      aspect={imgAspect}
                     />
                   </div>
                 )}
               </div>
+              {grid.enabled && (
+                <div className="flex items-center gap-1 rounded-xl bg-black/60 backdrop-blur border border-white/15 p-1">
+                  <button
+                    onClick={() => onGridChange({ ...grid, showMovesToPlayers: !grid.showMovesToPlayers })}
+                    className={`p-1.5 rounded-lg border transition-colors ${grid.showMovesToPlayers ? "bg-amber-500/25 border-amber-300/40 text-amber-200" : "bg-transparent border-white/10 text-white/60 hover:text-white"}`}
+                    title={grid.showMovesToPlayers ? "Mesures de déplacement visibles sur l'écran streaming (cliquer pour les masquer)" : "Mesures de déplacement masquées sur l'écran streaming (cliquer pour les afficher)"}
+                    aria-pressed={grid.showMovesToPlayers}
+                  >
+                    <Ruler className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => {
+                      resetMoveCount();
+                      showFogNotice("Décompte remis à zéro");
+                    }}
+                    className="p-1.5 rounded-lg border bg-transparent border-white/10 text-white/60 hover:text-white transition-colors"
+                    title="Remettre à zéro le décompte des déplacements (repart aussi à zéro au tour suivant)"
+                  >
+                    <TimerReset className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
               <button
                 onClick={openPlayerView}
                 className={`p-1.5 rounded-lg backdrop-blur border transition-colors ${playerTabOpen ? "bg-emerald-500/30 border-emerald-400/50 text-emerald-300 hover:bg-emerald-500/40" : "bg-black/60 border-white/20 text-white/70 hover:text-white"}`}
@@ -1357,9 +1545,25 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                 disabled={encounterCandidates.length === 0}
                 title={encounterCandidates.length ? "Révéler la rencontre aux joueurs" : "Aucun monstre ni PNJ visible à révéler"}
                 className="rounded-lg! backdrop-blur border bg-black/60 border-white/20"
-                onClick={() => setIsRevealPickerOpen(true)}
+                onClick={() => setRevealPicker("encounter")}
                 onClear={streamReveal.clear}
               />
+              <button
+                onClick={() => (streamReveal.current?.source === partySource ? streamReveal.clear() : setRevealPicker("party"))}
+                disabled={partyCandidates.length === 0}
+                className={`p-1.5 rounded-lg backdrop-blur border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                  streamReveal.current?.source === partySource
+                    ? "bg-amber-400/15 border-amber-300/40 text-amber-300 hover:bg-amber-400/25"
+                    : "bg-black/60 border-white/20 text-white/70 hover:text-amber-300"
+                }`}
+                title={
+                  streamReveal.current?.source === partySource
+                    ? "Retirer les PJ de l'écran des joueurs"
+                    : partyCandidates.length ? "Montrer les PJ aux joueurs" : "Aucun PJ visible à montrer"
+                }
+              >
+                <Users className="w-4 h-4" />
+              </button>
               <button onClick={() => inputRef.current?.click()} className="p-1.5 rounded-lg bg-black/60 backdrop-blur text-white/70 hover:text-white border border-white/20 transition-colors" title="Remplacer la carte"><ImagePlus className="w-4 h-4" /></button>
               <button
                 onClick={() => {
@@ -1462,21 +1666,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
               <input type="range" min={12} max={72} step={2} value={tokenSize} onChange={(e) => setTokenSize(Number(e.target.value))} className="w-20 accent-white/60 cursor-pointer" title="Taille des jetons" />
               <span className="text-[9px] text-white/30 w-6 text-right">{tokenSize}</span>
             </div>
-            <div className="shrink-0 flex items-center gap-2 pl-2">
-              <span className="text-[9px] uppercase tracking-widest text-white/30 font-semibold">Fog</span>
-              <input
-                type="range"
-                min={2}
-                max={16}
-                step={1}
-                value={fogBrushSize}
-                onChange={(e) => setFogBrushSize(Number(e.target.value))}
-                className="w-20 accent-amber-300/80 cursor-pointer"
-                title="Taille du pinceau de brouillard"
-                disabled={!fogEnabled}
-              />
-              <span className="text-[9px] text-white/30 w-6 text-right">{fogBrushSize}</span>
-            </div>
+
           </>
         )}
       </div>
@@ -1485,15 +1675,17 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
         onChange={(e) => { const file = e.target.files?.[0]; if (file) void handleFile(file); e.target.value = ""; }}
       />
       <StreamRevealControl api={streamReveal} />
-      {isRevealPickerOpen && (
+      {revealPicker && (
         <StreamRevealPicker
-          candidates={encounterCandidates}
-          initialSelected={encounterCandidates.map((c) => c.key)}
-          onClose={() => setIsRevealPickerOpen(false)}
+          title={revealPicker === "party" ? "Montrer les PJ aux joueurs" : "Montrer aux joueurs"}
+          candidates={revealPicker === "party" ? partyCandidates : encounterCandidates}
+          initialSelected={(revealPicker === "party" ? partyCandidates : encounterCandidates).map((c) => c.key)}
+          onClose={() => setRevealPicker(null)}
           onConfirm={(chosen, nameHidden) => {
-            setIsRevealPickerOpen(false);
+            const source = revealPicker === "party" ? partySource : encounterSource;
+            setRevealPicker(null);
             const cards = chosen.map((c) => c.card);
-            streamReveal.reveal(createReveal(encounterSource, characterRevealKind(cards), cards, nameHidden));
+            streamReveal.reveal(createReveal(source, characterRevealKind(cards), cards, nameHidden));
           }}
         />
       )}
@@ -1523,7 +1715,8 @@ function areBattleMapPropsEqual(prev: BattleMapProps, next: BattleMapProps): boo
     prev.onGridChange === next.onGridChange &&
     prev.vision === next.vision &&
     prev.onVisionChange === next.onVisionChange &&
-    prev.visionRangeHints === next.visionRangeHints
+    prev.visionRangeHints === next.visionRangeHints &&
+    prev.onOpenCombatant === next.onOpenCombatant
   );
 }
 

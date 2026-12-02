@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Minus, Plus, Scan, Trash2, X } from "lucide-react";
+import { ChevronDown, Maximize, Minus, Plus, Scan, Trash2, X } from "lucide-react";
+import { AUTO_FIT_MAX_COLS, AUTO_FIT_MIN_COLS, autoFitGrid, fitGridColumns } from "./gridMath";
 import {
   DEFAULT_GRID,
   GRID_CELL_MAX,
@@ -15,6 +16,8 @@ interface GridSettingsPanelProps {
   onChange: (grid: BattleMapGrid) => void;
   onStartCalibration: () => void;
   onClose: () => void;
+  /** Proportions de l'image (hauteur / largeur), pour caler la grille dessus. */
+  aspect: number | null;
 }
 
 const FINE_STEP = 0.05;
@@ -80,10 +83,15 @@ function Slider({
 }
 
 /** Réglages du quadrillage (taille, décalage, apparence, visibilité joueurs). */
-export function GridSettingsPanel({ grid, onChange, onStartCalibration, onClose }: GridSettingsPanelProps) {
+export function GridSettingsPanel({ grid, onChange, onStartCalibration, onClose, aspect }: GridSettingsPanelProps) {
   const update = (patch: Partial<BattleMapGrid>) => onChange(normalizeGrid({ ...grid, ...patch }));
+  // Réglage manuel (grille dessinée sur la carte) : la grille n'est plus recalée sur l'image.
+  const updateManual = (patch: Partial<BattleMapGrid>) => update({ ...patch, autoFit: false });
   const cellsAcross = 100 / grid.cellSize;
+  const columns = Math.round(cellsAcross);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [isManualOpen, setIsManualOpen] = useState(!grid.autoFit);
+  const ratio = aspect ?? 1;
   // Rien à supprimer : grille désactivée et jamais réglée.
   const isPristine =
     !grid.enabled &&
@@ -109,47 +117,88 @@ export function GridSettingsPanel({ grid, onChange, onStartCalibration, onClose 
         <input
           type="checkbox"
           checked={grid.enabled}
-          onChange={(e) => update({ enabled: e.target.checked })}
+          onChange={(e) =>
+            update(
+              e.target.checked
+                ? // Activé : visible par défaut, calé sur l'image s'il n'a pas été réglé à la main.
+                  { enabled: true, showToPlayers: true, ...(grid.autoFit ? autoFitGrid(grid.cellSize, ratio) : {}) }
+                : { enabled: false },
+            )
+          }
           className="accent-amber-300 w-4 h-4"
         />
       </label>
 
-      <button
-        type="button"
-        onClick={onStartCalibration}
-        className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-amber-400/10 border border-amber-300/30 text-amber-100 text-[12px] hover:bg-amber-400/20 transition-colors"
-        title="Tracer une ou plusieurs cases de la grille dessinée sur la carte"
-      >
-        <Scan className="w-3.5 h-3.5" /> Caler sur la carte
-      </button>
+      {grid.autoFit ? (
+        <Slider
+          label="Cases en largeur"
+          value={columns}
+          min={AUTO_FIT_MIN_COLS}
+          max={Math.min(AUTO_FIT_MAX_COLS, 80)}
+          step={1}
+          display={`${columns} × ${Math.floor((columns * ratio) + 1e-6)}`}
+          onChange={(n) => update({ ...fitGridColumns(n, ratio), autoFit: true })}
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => update({ ...autoFitGrid(grid.cellSize, ratio), autoFit: true })}
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-amber-400/10 border border-amber-300/30 text-amber-100 text-[12px] hover:bg-amber-400/20 transition-colors"
+          title="Des cases entières sur toute la largeur de l'image"
+        >
+          <Maximize className="w-3.5 h-3.5" /> Caler sur l'image
+        </button>
+      )}
 
-      <Slider
-        label="Taille de case"
-        value={grid.cellSize}
-        min={GRID_CELL_MIN}
-        max={GRID_CELL_MAX}
-        step={FINE_STEP}
-        display={`≈ ${cellsAcross.toFixed(1)} cases en largeur`}
-        onChange={(cellSize) => update({ cellSize })}
-      />
-      <Slider
-        label="Décalage horizontal"
-        value={grid.offsetX}
-        min={0}
-        max={grid.cellSize}
-        step={0.01}
-        display={`${Math.round((grid.offsetX / grid.cellSize) * 100)} %`}
-        onChange={(offsetX) => update({ offsetX })}
-      />
-      <Slider
-        label="Décalage vertical"
-        value={grid.offsetY}
-        min={0}
-        max={grid.cellSize}
-        step={0.01}
-        display={`${Math.round((grid.offsetY / grid.cellSize) * 100)} %`}
-        onChange={(offsetY) => update({ offsetY })}
-      />
+      <div className="rounded-lg border border-white/10">
+        <button
+          type="button"
+          onClick={() => setIsManualOpen((v) => !v)}
+          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] text-white/60 hover:text-white"
+        >
+          <span>Carte déjà quadrillée ? Réglage manuel</span>
+          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isManualOpen ? "rotate-180" : ""}`} />
+        </button>
+        {isManualOpen && (
+          <div className="px-2.5 pb-2.5 space-y-3">
+            <button
+              type="button"
+              onClick={onStartCalibration}
+              className="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 border border-white/15 text-white/80 text-[12px] hover:bg-white/10 transition-colors"
+              title="Tracer une ou plusieurs cases de la grille dessinée sur la carte"
+            >
+              <Scan className="w-3.5 h-3.5" /> Caler sur la grille dessinée
+            </button>
+            <Slider
+              label="Taille de case"
+              value={grid.cellSize}
+              min={GRID_CELL_MIN}
+              max={GRID_CELL_MAX}
+              step={FINE_STEP}
+              display={`≈ ${cellsAcross.toFixed(1)} cases en largeur`}
+              onChange={(cellSize) => updateManual({ cellSize })}
+            />
+            <Slider
+              label="Décalage horizontal"
+              value={grid.offsetX}
+              min={0}
+              max={grid.cellSize}
+              step={0.01}
+              display={`${Math.round((grid.offsetX / grid.cellSize) * 100)} %`}
+              onChange={(offsetX) => updateManual({ offsetX })}
+            />
+            <Slider
+              label="Décalage vertical"
+              value={grid.offsetY}
+              min={0}
+              max={grid.cellSize}
+              step={0.01}
+              display={`${Math.round((grid.offsetY / grid.cellSize) * 100)} %`}
+              onChange={(offsetY) => updateManual({ offsetY })}
+            />
+          </div>
+        )}
+      </div>
       <Slider
         label="Opacité"
         value={grid.opacity}

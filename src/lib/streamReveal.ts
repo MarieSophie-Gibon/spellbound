@@ -7,20 +7,25 @@
 
 export const STREAM_REVEAL_CHANNEL = "spellbound-stream-reveal";
 
-export type StreamRevealKind = "npc" | "monster" | "location" | "image";
+export type StreamRevealKind = "npc" | "monster" | "pj" | "location" | "image";
 
 export interface StreamRevealCard {
   name: string;
   imageUrl: string | null;
   /** Plusieurs exemplaires du même monstre dans un groupe (« ×3 »). */
   count?: number;
-  /** PNJ ou monstre (silhouette affichée quand il n'y a pas d'image). */
-  kind?: "npc" | "monster";
+  /** PNJ, monstre ou PJ (silhouette affichée quand il n'y a pas d'image). */
+  kind?: "npc" | "monster" | "pj";
 }
 
-/** Une révélation de personnages est « npc » si elle ne contient que des PNJ. */
-export function characterRevealKind(cards: StreamRevealCard[]): "npc" | "monster" {
-  return cards.length > 0 && cards.every((c) => c.kind === "npc") ? "npc" : "monster";
+/**
+ * Une révélation de personnages est « npc » si elle ne contient que des PNJ,
+ * « pj » si elle ne contient que des PJ, « monster » sinon.
+ */
+export function characterRevealKind(cards: StreamRevealCard[]): "npc" | "monster" | "pj" {
+  if (cards.length > 0 && cards.every((c) => c.kind === "npc")) return "npc";
+  if (cards.length > 0 && cards.every((c) => c.kind === "pj")) return "pj";
+  return "monster";
 }
 
 export interface StreamReveal {
@@ -44,9 +49,11 @@ export type StreamRevealMessage =
   | { type: "closed" };
 
 export const STREAM_SCREEN_PATH = "/battlemap";
+/** Nom de la fenêtre de l'écran streaming : la rouvrir la ramène au premier plan. */
+export const STREAM_WINDOW_NAME = "spellbound-stream";
 
 export function isCharacterReveal(kind: StreamRevealKind) {
-  return kind === "npc" || kind === "monster";
+  return kind === "npc" || kind === "monster" || kind === "pj";
 }
 
 export function createReveal(
@@ -128,6 +135,28 @@ export function candidatesFromCombatants(
     }
   }
   return [...groups.entries()].map(([key, card]) => ({ key, card }));
+}
+
+/**
+ * PJ visibles sur la battlemap, à présenter aux joueurs. Un PJ invoqué plusieurs
+ * fois (doppelgänger) ne donne qu'une carte : le double ne doit pas se trahir.
+ */
+export function partyCandidatesFromCombatants(
+  combatants: Array<{ id?: string; type: string; name: string; imageUrl?: string; entityId?: string; hidden?: boolean }>,
+): Array<{ key: string; card: StreamRevealCard }> {
+  const seen = new Map<string, StreamRevealCard>();
+  for (const c of combatants) {
+    if (c.hidden || c.type !== "pj") continue;
+    const name = c.name.replace(/\s+#\d+$/, "").trim() || c.name;
+    const key = c.entityId ?? c.id ?? `pj:${name}`;
+    const existing = seen.get(key);
+    if (existing) {
+      if (!existing.imageUrl && c.imageUrl) existing.imageUrl = c.imageUrl;
+      continue;
+    }
+    seen.set(key, { name, imageUrl: c.imageUrl ?? null, kind: "pj" });
+  }
+  return [...seen.entries()].map(([key, card]) => ({ key, card }));
 }
 
 export function cardsFromCombatants(combatants: Parameters<typeof candidatesFromCombatants>[0]): StreamRevealCard[] {

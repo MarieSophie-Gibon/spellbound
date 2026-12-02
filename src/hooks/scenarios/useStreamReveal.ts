@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   STREAM_REVEAL_CHANNEL,
   STREAM_SCREEN_PATH,
+  STREAM_WINDOW_NAME,
   type StreamReveal,
   type StreamRevealMessage,
 } from "@/lib/streamReveal";
+import { openAppWindow } from "@/lib/appWindow";
 
 /**
  * Côté MJ : envoie les révélations à l'écran streaming et suit ce qu'il affiche.
@@ -57,7 +59,7 @@ export function useStreamReveal() {
       // L'écran envoie son état à l'ouverture : la révélation partira à ce moment-là.
       pendingRef.current = next;
       setIsOpeningScreen(true);
-      window.open(STREAM_SCREEN_PATH, "_blank", "noopener");
+      openAppWindow(STREAM_SCREEN_PATH, STREAM_WINDOW_NAME);
       return;
     }
     ch.postMessage({ type: "show", reveal: next } satisfies StreamRevealMessage);

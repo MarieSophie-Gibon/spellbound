@@ -10,6 +10,7 @@ import { BookOpen, AlertTriangle, Edit3 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import type { RpgSystem } from "@/lib/types/rpgSystem";
 import { ScenariosSystemSwitcher } from "@/components/systems/ScenariosSystemSwitcher";
+import { openAppWindow } from "@/lib/appWindow";
 
 interface ScenariosProps {
   campaignId: string;
@@ -333,7 +334,7 @@ export function Scenarios({ campaignId, onBack, campaignSystem }: ScenariosProps
             }}
             onOpenCombatDashboard={(chapId) => {
               const params = new URLSearchParams({ chapitreId: chapId });
-              window.open(`/campaign/combat?${params.toString()}`, "_blank", "noopener");
+              openAppWindow(`/campaign/combat?${params.toString()}`, "spellbound-combat");
             }}
           />
         ) : selectedScenarioId ? (() => {

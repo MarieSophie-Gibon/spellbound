@@ -1,24 +1,30 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter } from 'react-router-dom'
-import App from './App.tsx'
-import { GrimoirePopupProvider } from './contexts/GrimoirePopupContext.tsx'
-import { GrimoirePopupModal } from './components/grimoire/GrimoirePopupModal.tsx'
 import './index.css'
+import { LoadingScreen } from './components/ui/LoadingScreen'
+import { registerServiceWorker } from './lib/serviceWorker'
 
-// Création du client React Query
-const queryClient = new QueryClient()
+// Écran streaming (/battlemap) : page autonome, sans authentification ni données
+// de campagne. Les deux arbres sont chargés à la demande : la fenêtre streaming
+// ne télécharge pas l'app, et l'app ne télécharge pas l'écran streaming.
+// eslint-disable-next-line react-refresh/only-export-components -- point d'entrée, pas de rechargement à chaud
+const PlayerView = lazy(() => import('./pages/PlayerView').then((m) => ({ default: m.PlayerView })))
+// eslint-disable-next-line react-refresh/only-export-components -- idem
+const AppRoot = lazy(() => import('./AppRoot.tsx'))
+const isStreamScreen = window.location.pathname === '/battlemap'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
-      <QueryClientProvider client={queryClient}>
-        <GrimoirePopupProvider>
-          <App />
-          <GrimoirePopupModal />
-        </GrimoirePopupProvider>
-      </QueryClientProvider>
-    </BrowserRouter>
+    {isStreamScreen ? (
+      <Suspense fallback={null}>
+        <PlayerView />
+      </Suspense>
+    ) : (
+      <Suspense fallback={<LoadingScreen />}>
+        <AppRoot />
+      </Suspense>
+    )}
   </StrictMode>,
 )
+
+registerServiceWorker()

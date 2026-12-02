@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Skull, User } from "lucide-react";
+import { Shield, Skull, User } from "lucide-react";
 import {
   STREAM_REVEAL_CHANNEL,
   isCharacterReveal,
@@ -32,6 +32,7 @@ function preloadImages(urls: string[]) {
 const HEADLINES: Record<StreamReveal["kind"], string | null> = {
   monster: "Nouvelle rencontre",
   npc: "Nouvelle rencontre",
+  pj: "La compagnie",
   location: "Nouveau lieu",
   image: null,
 };
@@ -73,7 +74,8 @@ function CharacterCard({
   const offset = index - (total - 1) / 2;
   const step = total > 1 ? Math.min(7, 28 / (total - 1)) : 0;
   const delay = ENTRANCE_DELAY_S + index * STAGGER_S;
-  const Placeholder = (card.kind ?? kind) === "npc" ? User : Skull;
+  const placeholderKind = card.kind ?? kind;
+  const Placeholder = placeholderKind === "npc" ? User : placeholderKind === "pj" ? Shield : Skull;
   // À l'entrée, le nom suit la carte ; quand le MJ le dévoile ensuite, il apparaît aussitôt.
   const [initialNameHidden] = useState(nameHidden);
   const nameDelay = nameHidden === initialNameHidden ? delay + 0.5 : 0;

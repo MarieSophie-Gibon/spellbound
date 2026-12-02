@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { cellAt, cellCenter, computeMoveTrails, formatGridDistance, gridDistance, gridFromCalibration, snapToCell } from "./gridMath";
+import { autoFitGrid, cellAt, cellCenter, computeMoveTrails, fitGridColumns, formatGridDistance, gridDistance, gridFromCalibration, snapToCell } from "./gridMath";
 import { DEFAULT_GRID, normalizeGrid, resetGrid, type BattleMapGrid } from "./types";
 
 describe("resetGrid", () => {
   it("désactive la grille et remet taille et décalage par défaut, en gardant les préférences", () => {
     const grid: BattleMapGrid = {
       enabled: true, cellSize: 3.2, offsetX: 1.1, offsetY: 0.7, opacity: 0.8, color: "dark", showToPlayers: false,
-      snapTokens: false, metersPerCell: 2, diagonalRule: "alternate",
+      snapTokens: false, metersPerCell: 2, diagonalRule: "alternate", showMovesToPlayers: false, autoFit: false,
     };
     expect(resetGrid(grid)).toEqual({
       ...DEFAULT_GRID,
@@ -16,6 +16,7 @@ describe("resetGrid", () => {
       snapTokens: false,
       metersPerCell: 2,
       diagonalRule: "alternate",
+      showMovesToPlayers: false,
     });
   });
 });
@@ -114,6 +115,8 @@ describe("normalizeGrid", () => {
 
   it("accepte une valeur absente ou invalide", () => {
     expect(normalizeGrid(undefined).enabled).toBe(false);
+    expect(normalizeGrid(undefined).showMovesToPlayers).toBe(true);
+    expect(normalizeGrid({ showMovesToPlayers: false }).showMovesToPlayers).toBe(false);
     expect(normalizeGrid("n'importe quoi").cellSize).toBe(5);
   });
 });
@@ -130,5 +133,31 @@ describe("computeMoveTrails", () => {
       1,
     );
     expect(trails).toEqual([{ id: "a", origin: { x: 5, y: 5 }, position: { x: 35, y: 5 }, cells: 3, isDragged: true }]);
+  });
+});
+
+describe("calage automatique sur l'image", () => {
+  it("des cases entières sur la largeur, depuis le bord gauche", () => {
+    const fit = fitGridColumns(20, 0.5);
+    expect(fit.cellSize).toBe(5);
+    expect(fit.offsetX).toBe(0);
+    expect(fit.offsetY).toBeCloseTo(0); // 10 lignes pile
+  });
+
+  it("le reste en hauteur est partagé entre le haut et le bas", () => {
+    const fit = fitGridColumns(10, 0.55); // hauteur 55 : 5 lignes de 10, reste 5
+    expect(fit.offsetY).toBeCloseTo(2.5);
+  });
+
+  it("choisit un nombre de cases qui tombe juste aussi en hauteur", () => {
+    // Image 16:9 : 16 colonnes donnent 9 lignes pile.
+    const fit = autoFitGrid(100 / 17, 9 / 16);
+    expect(fit.cellSize).toBeCloseTo(100 / 16);
+    expect(fit.offsetY).toBeCloseTo(0);
+  });
+
+  it("anciennes grilles réglées à la main : pas de calage automatique", () => {
+    expect(normalizeGrid({ cellSize: 4 }).autoFit).toBe(false);
+    expect(normalizeGrid(undefined).autoFit).toBe(true);
   });
 });

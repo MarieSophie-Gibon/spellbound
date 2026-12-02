@@ -38,6 +38,23 @@ export function isSafeImageUrl(v: unknown): v is string {
   return /^https?:\/\//i.test(v) || /^data:image\//i.test(v) || /^\/(?!\/)/.test(v);
 }
 
+// Retouches de stats faites sur la battlemap : nombres uniquement.
+const OVERRIDE_KEYS = new Set(["pvMax", "defense", "initiative", "att_contact", "att_distance", "att_magie"]);
+const STAT_KEYS = new Set(["AGI", "CON", "FOR", "PER", "CHA", "INT", "VOL"]);
+function isStatOverrides(v: unknown): boolean {
+  if (!isObject(v)) return false;
+  for (const [key, value] of Object.entries(v)) {
+    if (key === "stats") {
+      if (value === undefined) continue;
+      if (!isObject(value)) return false;
+      if (!Object.entries(value).every(([k, n]) => STAT_KEYS.has(k) && (n === undefined || isFiniteNumber(n)))) return false;
+      continue;
+    }
+    if (!OVERRIDE_KEYS.has(key) || (value !== undefined && !isFiniteNumber(value))) return false;
+  }
+  return true;
+}
+
 function isCombatant(v: unknown): boolean {
   if (!isObject(v)) return false;
   if (!isId(v.id) || !isText(v.name, 300) || !COMBATANT_TYPES.has(v.type as string)) return false;
@@ -49,6 +66,8 @@ function isCombatant(v: unknown): boolean {
   for (const key of ["tactics", "notes"] as const) {
     if (v[key] !== undefined && !isText(v[key])) return false;
   }
+  if (v.statOverrides !== undefined && !isStatOverrides(v.statOverrides)) return false;
+  if (v.initiativeOrder !== undefined && !(isFiniteNumber(v.initiativeOrder) && v.initiativeOrder >= 0)) return false;
   for (const key of ["details", "pjStats"] as const) {
     if (v[key] !== undefined && v[key] !== null && !isObject(v[key])) return false;
   }
@@ -97,7 +116,9 @@ const isGrid = (v: unknown) =>
   // Réglages de déplacement : facultatifs (session ouverte avec une version antérieure).
   (v.snapTokens === undefined || typeof v.snapTokens === "boolean") &&
   (v.metersPerCell === undefined || (isFiniteNumber(v.metersPerCell) && v.metersPerCell >= 0.1 && v.metersPerCell <= 100)) &&
-  (v.diagonalRule === undefined || DIAGONAL_RULES.has(v.diagonalRule as string));
+  (v.diagonalRule === undefined || DIAGONAL_RULES.has(v.diagonalRule as string)) &&
+  (v.showMovesToPlayers === undefined || typeof v.showMovesToPlayers === "boolean") &&
+  (v.autoFit === undefined || typeof v.autoFit === "boolean");
 
 // Vision des PJ : mêmes bornes que normalizeVision (types.ts).
 const MAX_VISION_TOKENS = 200;
@@ -106,7 +127,8 @@ const isTokenVision = (v: unknown) =>
   isObject(v) &&
   isFiniteNumber(v.range) && v.range >= 0.5 && v.range <= 60 &&
   isFiniteNumber(v.angle) && v.angle >= 10 && v.angle <= 360 &&
-  isFiniteNumber(v.direction) && v.direction >= -180 && v.direction <= 180;
+  isFiniteNumber(v.direction) && v.direction >= -180 && v.direction <= 180 &&
+  (v.width === undefined || (isFiniteNumber(v.width) && v.width > 0 && v.width <= 20));
 const isVision = (v: unknown) =>
   isObject(v) &&
   typeof v.enabled === "boolean" &&

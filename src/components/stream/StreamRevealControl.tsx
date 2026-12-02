@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { Eye, EyeOff, Loader2, Skull, Sparkles, User, X } from "lucide-react";
+import { Eye, EyeOff, Loader2, Shield, Skull, Sparkles, User, X } from "lucide-react";
 import { isCharacterReveal, type StreamReveal, type StreamRevealCard } from "@/lib/streamReveal";
 import type { useStreamReveal } from "@/hooks/scenarios/useStreamReveal";
 
 type StreamRevealApi = ReturnType<typeof useStreamReveal>;
 
 function revealLabel(reveal: StreamReveal) {
+  if (reveal.cards.length > 1 && reveal.kind === "pj") return `Compagnie (${reveal.cards.length})`;
   if (reveal.cards.length > 1) return `Rencontre (${reveal.cards.reduce((n, c) => n + (c.count ?? 1), 0)})`;
   return reveal.cards[0]?.name || (reveal.kind === "location" ? "Lieu" : "Image");
 }
@@ -59,9 +60,11 @@ export function StreamRevealPicker({
   initialSelected,
   onConfirm,
   onClose,
+  title = "Montrer aux joueurs",
 }: {
   candidates: StreamRevealCandidate[];
   initialSelected: string[];
+  title?: string;
   onConfirm: (selected: StreamRevealCandidate[], nameHidden: boolean) => void;
   onClose: () => void;
 }) {
@@ -87,7 +90,7 @@ export function StreamRevealPicker({
       <div className="w-full max-w-sm max-h-[80vh] flex flex-col rounded-2xl bg-[#1E1941] border border-amber-300/20 shadow-2xl">
         <div className="flex items-center gap-3 px-4 py-3 border-b border-white/5 shrink-0">
           <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
-          <h3 className="flex-1 font-serif text-white">Montrer aux joueurs</h3>
+          <h3 className="flex-1 font-serif text-white">{title}</h3>
           <button
             onClick={onClose}
             className="p-1.5 rounded-lg text-white/40 hover:text-white hover:bg-white/5 transition-colors"
@@ -112,7 +115,7 @@ export function StreamRevealPicker({
         <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-2 space-y-1">
           {candidates.map(({ key, card }) => {
             const checked = selected.has(key);
-            const Placeholder = card.kind === "npc" ? User : Skull;
+            const Placeholder = card.kind === "npc" ? User : card.kind === "pj" ? Shield : Skull;
             return (
               <label
                 key={key}
@@ -138,7 +141,7 @@ export function StreamRevealPicker({
                   <span className="text-[11px] font-mono text-amber-200/70 shrink-0">×{card.count}</span>
                 )}
                 <span className="text-[9px] uppercase tracking-widest text-white/30 shrink-0">
-                  {card.kind === "npc" ? "PNJ" : "Monstre"}
+                  {card.kind === "npc" ? "PNJ" : card.kind === "pj" ? "PJ" : "Monstre"}
                 </span>
               </label>
             );

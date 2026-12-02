@@ -3,6 +3,7 @@ import {
   candidatesFromBlocks,
   cardsFromCombatants,
   characterRevealKind,
+  partyCandidatesFromCombatants,
   createReveal,
   revealCardsFromBlock,
 } from "@/lib/streamReveal";
@@ -97,5 +98,26 @@ describe("createReveal", () => {
   it("le nom masqué ne s'applique qu'aux PNJ et monstres", () => {
     expect(createReveal("s", "monster", [], true).nameHidden).toBe(true);
     expect(createReveal("s", "location", [], true).nameHidden).toBe(false);
+  });
+});
+
+describe("partyCandidatesFromCombatants", () => {
+  it("ne garde que les PJ visibles, une seule carte par PJ même s'il a un double", () => {
+    const candidates = partyCandidatesFromCombatants([
+      { id: "1", type: "pj", name: "Aria #1", entityId: "aria", imageUrl: "aria.png" },
+      { id: "2", type: "pj", name: "Aria #2", entityId: "aria", imageUrl: "aria.png" },
+      { id: "3", type: "pj", name: "Bran", entityId: "bran" },
+      { id: "4", type: "pj", name: "Cassis", entityId: "cassis", hidden: true },
+      { id: "5", type: "monster", name: "Gobelin" },
+    ]);
+    expect(candidates).toEqual([
+      { key: "aria", card: { name: "Aria", imageUrl: "aria.png", kind: "pj" } },
+      { key: "bran", card: { name: "Bran", imageUrl: null, kind: "pj" } },
+    ]);
+  });
+
+  it("une révélation de PJ uniquement est de type « pj »", () => {
+    expect(characterRevealKind([{ name: "Aria", imageUrl: null, kind: "pj" }])).toBe("pj");
+    expect(characterRevealKind([{ name: "Aria", imageUrl: null, kind: "pj" }, { name: "Ogre", imageUrl: null, kind: "monster" }])).toBe("monster");
   });
 });

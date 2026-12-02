@@ -1,21 +1,14 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { Login } from "@/components/auth/Login";
 import { SideNav } from "@/components/layout/SideNav";
 import { SideNavMobile } from "@/components/layout/SideNavMobile";
 import { Footer } from "@/components/layout/Footer";
 import { CampaignProgressBar } from "@/components/campaign/CampaignProgressBar";
-import { Lobby } from "./pages/Lobby";
+
 import type { Campaign } from "@/hooks/campaign/useCampaigns";
 import { useDeleteCampaign } from "@/hooks/campaign/useCampaigns";
-import { Grimoire } from "@/pages/Grimoire";
-import { Compendium } from "@/pages/Compendium";
-import { CampaignHome } from "@/pages/Campaign";
-import { Personnages } from "@/pages/Personnages";
-import { Combat } from "@/pages/Combat";
-import { Scenarios } from "@/pages/Scenarios";
-import { PlayerView } from "@/pages/PlayerView";
 import { Routes, Route, useNavigate, useLocation, Navigate } from "react-router-dom";
 import { CreateCampaign } from "@/components/lobby/CreateCampaign";
 import { DeleteConfirmModal } from "@/components/compendium/cof/DeleteConfirmModal";
@@ -24,6 +17,17 @@ import { LoadingScreen } from "@/components/ui/LoadingScreen";
 import { useProfile } from "@/hooks/core/personnage/useProfile";
 import { useIsMobile } from "@/hooks/shared/useIsMobile";
 import { supabase } from "@/lib/supabase";
+
+// Pages chargées à la demande : le démarrage ne télécharge que l'écran affiché
+// (l'éditeur de chapitre, le combat ou le compendium ne pèsent plus sur le lobby).
+const Lobby = lazy(() => import("@/pages/Lobby").then((m) => ({ default: m.Lobby })));
+const Grimoire = lazy(() => import("@/pages/Grimoire").then((m) => ({ default: m.Grimoire })));
+const Compendium = lazy(() => import("@/pages/Compendium").then((m) => ({ default: m.Compendium })));
+const CampaignHome = lazy(() => import("@/pages/Campaign").then((m) => ({ default: m.CampaignHome })));
+const Personnages = lazy(() => import("@/pages/Personnages").then((m) => ({ default: m.Personnages })));
+const Combat = lazy(() => import("@/pages/Combat").then((m) => ({ default: m.Combat })));
+const Scenarios = lazy(() => import("@/pages/Scenarios").then((m) => ({ default: m.Scenarios })));
+const PlayerView = lazy(() => import("@/pages/PlayerView").then((m) => ({ default: m.PlayerView })));
 
 interface CampaignNotif { id: string; pseudo: string; }
 interface CampaignActivity { id: string; pseudo: string; at: string; }
@@ -130,7 +134,7 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
   }, [initializeAuth]);
 
   // Route joueur — page autonome sans layout
-  if (isBattlemapRoute) return <PlayerView />;
+  if (isBattlemapRoute) return <Suspense fallback={null}><PlayerView /></Suspense>;
 
   // Redirect to login if not authenticated
   if (isLoading) return <LoadingScreen />;
@@ -193,11 +197,12 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
     <div className="relative h-screen flex flex-col font-sans text-slate-200" style={{ overflow: "clip" }}>
       {/* BACKGROUNDS & OVERLAYS */}
       <div className="absolute inset-0 z-0">
+        {/* Flou appliqué une fois à l'image de fond (filter) plutôt qu'en backdrop-filter
+            plein écran, recalculé à chaque image : bien plus léger pour le GPU. */}
         <div
-          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+          className="absolute -inset-6 bg-cover bg-center bg-no-repeat blur-md"
           style={{ backgroundImage: "url('/default-bg.jpg')" }}
         />
-        <div className="absolute inset-0 backdrop-blur-md" />
         <div className="absolute inset-0 bg-[#d9d9d9]/20 mix-blend-overlay" />
         <div
           className="absolute inset-0 overlay-bg pointer-events-none opacity-80 bg-no-repeat"
@@ -221,6 +226,7 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
           {(!session || isPasswordRecovery) ? (
             <Login />
           ) : (
+            <Suspense fallback={<LoadingScreen />}>
             <Routes>
               <Route
                 path="/"
@@ -385,6 +391,7 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
               {/* Redirect unknown routes to / */}
               <Route path="*" element={<Navigate to="/" />} />
             </Routes>
+            </Suspense>
           )}
         </main>
       </div>

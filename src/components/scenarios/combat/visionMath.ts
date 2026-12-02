@@ -27,6 +27,16 @@ export function directionFromMove(from: MapPoint, to: MapPoint, aspect: number):
   return Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
 }
 
+/**
+ * Oriente le regard sur la grille : multiple de `step` degrés le plus proche
+ * (45° : droite, diagonales, haut, bas…), dans ]-180, 180].
+ */
+export function quantizeDirection(deg: number, step = 45): number {
+  const q = Math.round(deg / step) * step;
+  const wrapped = ((((q + 180) % 360) + 360) % 360) - 180;
+  return wrapped === -180 ? 180 : wrapped;
+}
+
 /** Orientation (degrés) d'un point vu depuis le jeton : poignée de rotation du cône. */
 export function directionTowards(from: MapPoint, to: MapPoint, aspect: number): number {
   return Math.round((Math.atan2((to.y - from.y) * aspect, to.x - from.x) * 180) / Math.PI);
@@ -39,18 +49,63 @@ export function coneTip(origin: MapPoint, vision: TokenVision, grid: BattleMapGr
   return { x: origin.x + Math.cos(a) * r, y: origin.y + (Math.sin(a) * r) / aspect };
 }
 
+/**
+ * Géométrie du faisceau dans un repère orthonormé où une case mesure `cell` :
+ * le cône s'ouvre depuis le bord du jeton (largeur `vision.width` cases) plutôt
+ * que depuis son centre. Il est alors porté par un sommet virtuel placé derrière
+ * le jeton (`back` en arrière du centre), et coupé à la hauteur du centre.
+ */
+interface ConeGeometry {
+  full: boolean;
+  /** Portée depuis le centre du jeton. */
+  range: number;
+  dir: number;
+  half: number;
+  /** Demi-largeur du faisceau au centre du jeton. */
+  baseHalf: number;
+  /** Recul du sommet virtuel derrière le centre du jeton. */
+  back: number;
+}
+
+function coneGeometry(vision: TokenVision, cell: number): ConeGeometry {
+  const full = vision.angle >= 360;
+  const half = toRad(Math.min(vision.angle, 360) / 2);
+  const baseHalf = Math.max(0, ((vision.width ?? 0) / 2) * cell);
+  const back = !full && baseHalf > 0 && vision.angle < 180 ? baseHalf / Math.tan(half) : 0;
+  return { full, range: vision.range * cell, dir: toRad(vision.direction), half, baseHalf, back };
+}
+
+/** Contour du faisceau (polygone fermé), dans le repère orthonormé de `coneGeometry`. */
+export function coneOutline(ox: number, oy: number, vision: TokenVision, cell: number, steps = 36): Array<[number, number]> {
+  const g = coneGeometry(vision, cell);
+  const points: Array<[number, number]> = [];
+  if (g.full) {
+    const r = Math.max(g.range, g.baseHalf);
+    for (let i = 0; i < steps * 2; i++) {
+      const a = (Math.PI * 2 * i) / (steps * 2);
+      points.push([ox + Math.cos(a) * r, oy + Math.sin(a) * r]);
+    }
+    return points;
+  }
+  const ax = ox - Math.cos(g.dir) * g.back;
+  const ay = oy - Math.sin(g.dir) * g.back;
+  const radius = g.range + g.back;
+  const truncated = g.back > 0;
+  if (truncated) points.push([ox + Math.cos(g.dir - Math.PI / 2) * g.baseHalf, oy + Math.sin(g.dir - Math.PI / 2) * g.baseHalf]);
+  else points.push([ox, oy]);
+  for (let i = 0; i <= steps; i++) {
+    const a = g.dir - g.half + (2 * g.half * i) / steps;
+    points.push([ax + Math.cos(a) * radius, ay + Math.sin(a) * radius]);
+  }
+  if (truncated) points.push([ox + Math.cos(g.dir + Math.PI / 2) * g.baseHalf, oy + Math.sin(g.dir + Math.PI / 2) * g.baseHalf]);
+  return points;
+}
+
 /** Contour du cône pour un <polygon> SVG en viewBox 0 0 100 100 (coordonnées de map). */
 export function conePolygonPoints(origin: MapPoint, vision: TokenVision, grid: BattleMapGrid, aspect: number, steps = 36): string {
-  const r = vision.range * grid.cellSize;
-  const full = vision.angle >= 360;
-  const start = full ? 0 : vision.direction - vision.angle / 2;
-  const span = full ? 360 : vision.angle;
-  const points: string[] = full ? [] : [`${origin.x},${origin.y}`];
-  for (let i = 0; i <= steps; i++) {
-    const a = toRad(start + (span * i) / steps);
-    points.push(`${(origin.x + Math.cos(a) * r).toFixed(3)},${(origin.y + (Math.sin(a) * r) / aspect).toFixed(3)}`);
-  }
-  return points.join(" ");
+  return coneOutline(origin.x, origin.y * aspect, vision, grid.cellSize, steps)
+    .map(([x, y]) => `${x.toFixed(3)},${(y / aspect).toFixed(3)}`)
+    .join(" ");
 }
 
 /**
@@ -61,7 +116,11 @@ export function visibleCellKeys(origin: MapPoint, vision: TokenVision, grid: Bat
   const { cellSize, offsetX, offsetY } = grid;
   const ox = origin.x;
   const oy = origin.y * aspect;
-  const radius = vision.range * cellSize;
+  const g = coneGeometry(vision, cellSize);
+  const ax = ox - Math.cos(g.dir) * g.back;
+  const ay = oy - Math.sin(g.dir) * g.back;
+  const coneRadius = g.range + g.back;
+  const radius = Math.max(g.range, g.baseHalf) + g.baseHalf;
   const height = 100 * aspect;
   const keys: string[] = [];
   const minCol = Math.floor((Math.max(0, ox - radius) - offsetX) / cellSize);
@@ -76,9 +135,18 @@ export function visibleCellKeys(origin: MapPoint, vision: TokenVision, grid: Bat
       const dy = cy - oy;
       const dist = Math.hypot(dx, dy);
       const inSelf = dist <= SELF_RADIUS_CELLS * cellSize * Math.SQRT2;
-      const inCone =
-        dist <= radius &&
-        (vision.angle >= 360 || angleDiff((Math.atan2(dy, dx) * 180) / Math.PI, vision.direction) <= vision.angle / 2);
+      let inCone: boolean;
+      if (g.full) {
+        inCone = dist <= Math.max(g.range, g.baseHalf);
+      } else {
+        const adx = cx - ax;
+        const ady = cy - ay;
+        const inFront = g.back === 0 || dx * Math.cos(g.dir) + dy * Math.sin(g.dir) >= 0;
+        inCone =
+          inFront &&
+          Math.hypot(adx, ady) <= coneRadius &&
+          angleDiff((Math.atan2(ady, adx) * 180) / Math.PI, vision.direction) <= vision.angle / 2;
+      }
       if (inSelf || inCone) keys.push(`${col},${row}`);
     }
   }
@@ -135,17 +203,9 @@ export function drawVisionReveal(ctx: CanvasRenderingContext2D, width: number, h
   for (const { origin, vision } of cones) {
     const cx = (origin.x / 100) * width;
     const cy = (origin.y / 100) * height;
-    const radius = vision.range * cell;
     ctx.beginPath();
-    if (vision.angle >= 360) {
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    } else {
-      const a = toRad(vision.direction);
-      const half = toRad(vision.angle / 2);
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, radius, a - half, a + half);
-      ctx.closePath();
-    }
+    coneOutline(cx, cy, vision, cell).forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.closePath();
     ctx.fill();
     ctx.beginPath();
     ctx.arc(cx, cy, SELF_RADIUS_CELLS * cell * Math.SQRT2, 0, Math.PI * 2);
