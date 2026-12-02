@@ -49,6 +49,8 @@ export type StreamRevealMessage =
   | { type: "closed" };
 
 export const STREAM_SCREEN_PATH = "/battlemap";
+/** Nom de la fenêtre de l'écran streaming : la rouvrir la ramène au premier plan. */
+export const STREAM_WINDOW_NAME = "spellbound-stream";
 
 export function isCharacterReveal(kind: StreamRevealKind) {
   return kind === "npc" || kind === "monster" || kind === "pj";

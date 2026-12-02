@@ -7,10 +7,13 @@ import { VisionPanel } from "./VisionPanel";
 import { coneTip, conePolygonPoints, directionFromMove, directionTowards, drawVisionReveal, quantizeDirection, visibleCellKeys } from "./visionMath";
 import { GridOverlay } from "./GridOverlay";
 import { GridSettingsPanel } from "./GridSettingsPanel";
-import { computeMoveTrails, gridFromCalibration, snapToCell, type MapPoint } from "./gridMath";
+import { autoFitGrid, computeMoveTrails, fitGridColumns, gridFromCalibration, snapToCell, type MapPoint } from "./gridMath";
 import { MoveTrailsOverlay } from "./MoveTrailsOverlay";
+import { BATTLEMAP_CHANNEL, FacingMarker, tokenRingClass, type BattleMapBroadcast, type BattleMapPing } from "./battleMapShared";
 import { StreamRevealButton, StreamRevealControl, StreamRevealPicker } from "@/components/stream/StreamRevealControl";
 import { useStreamReveal } from "@/hooks/scenarios/useStreamReveal";
+import { openAppWindow } from "@/lib/appWindow";
+import { STREAM_WINDOW_NAME } from "@/lib/streamReveal";
 import { candidatesFromCombatants, characterRevealKind, createReveal, partyCandidatesFromCombatants } from "@/lib/streamReveal";
 
 interface BattleMapProps {
@@ -43,56 +46,14 @@ interface BattleMapProps {
   onOpenCombatant?: (combatantId: string) => void;
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
-export function tokenRingClass(type: string) {
-  if (type === "pj") return "border-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.6)]";
-  if (type === "familier") return "border-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]";
-  if (type === "monster") return "border-red-400 shadow-[0_0_8px_rgba(248,113,113,0.6)]";
-  return "border-purple-400 shadow-[0_0_8px_rgba(192,132,252,0.6)]";
-}
-
-export const BATTLEMAP_CHANNEL = "spellbound-battlemap";
 export type { FogRevealStamp } from "./types";
+// eslint-disable-next-line react-refresh/only-export-components
+export { BATTLEMAP_CHANNEL, FacingMarker, tokenRingClass, type BattleMapBroadcast, type BattleMapPing } from "./battleMapShared";
 
 interface FogRevealPath {
   id: number;
   r: number;
   points: Array<{ x: number; y: number }>;
-}
-
-export interface BattleMapBroadcast {
-  type: "update";
-  imageUrl: string | null;
-  mapTokens: MapToken[];
-  combatants: Combatant[];
-  encounters: EncounterEntry[];
-  activeCombatantId: string | null;
-  tokenSize: number;
-  tokenSizePct?: number;
-  zoom: number;
-  pan: { x: number; y: number };
-  fogEnabled: boolean;
-  fogReveals: FogRevealStamp[];
-  showNameTags?: boolean;
-  dragPreviewToken?: { combatantId: string; x: number; y: number } | null;
-  dragPreviewTokens?: Record<string, { x: number; y: number }> | null;
-  /** Quadrillage à afficher aux joueurs (null : masqué). */
-  grid?: BattleMapGrid | null;
-  /** Trajets du tour : points de départ des jetons visibles (null : rien à afficher)… */
-  moveOrigins?: Record<string, { x: number; y: number }> | null;
-  /** …et règles de la grille pour les mesurer (même si la grille est masquée aux joueurs). */
-  moveGrid?: BattleMapGrid | null;
-  /** Vision des PJ : cases déjà vues et cônes (null : vision dynamique inactive)… */
-  vision?: { explored: string[]; tokens: Record<string, TokenVision> } | null;
-  /** …et géométrie de la grille pour les placer. */
-  visionGrid?: BattleMapGrid | null;
-}
-
-export interface BattleMapPing {
-  type: "ping";
-  id: number;
-  x: number;
-  y: number;
 }
 
 export interface TokenNameTagMetrics {
@@ -139,28 +100,6 @@ interface MapTokenMarkerProps {
   onPointerDown: (e: React.PointerEvent, token: MapToken) => void;
   onDoubleClick?: (combatantId: string) => void;
   setTokenEl: (id: string) => (el: HTMLDivElement | null) => void;
-}
-
-/** Repère du sens du regard : flèche sur le bord du jeton (MJ et écran streaming). */
-export function FacingMarker({ facing, tokenSize }: { facing: number; tokenSize: number }) {
-  const s = Math.max(4, tokenSize * 0.16);
-  return (
-    <div className="absolute inset-0 pointer-events-none z-10" style={{ transform: `rotate(${facing}deg)` }} aria-hidden>
-      <div
-        className="absolute top-1/2"
-        style={{
-          left: "100%",
-          transform: "translate(1px, -50%)",
-          width: 0,
-          height: 0,
-          borderTop: `${s}px solid transparent`,
-          borderBottom: `${s}px solid transparent`,
-          borderLeft: `${s * 1.3}px solid #fcd34d`,
-          filter: "drop-shadow(0 0 2px rgba(0,0,0,0.9))",
-        }}
-      />
-    </div>
-  );
 }
 
 const MapTokenMarker = memo(function MapTokenMarker({
@@ -340,6 +279,27 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
     () => (grid.enabled && grid.showToPlayers && !isCalibrating ? grid : null),
     [grid, isCalibrating],
   );
+
+  const enableGrid = useCallback(() => {
+    onGridChange({
+      ...grid,
+      enabled: true,
+      showToPlayers: true,
+      ...(grid.autoFit && imgAspect ? autoFitGrid(grid.cellSize, imgAspect) : {}),
+    });
+  }, [grid, imgAspect, onGridChange]);
+  // Calage automatique : recalé quand la carte change de proportions (nouvelle image).
+  useEffect(() => {
+    if (!grid.enabled || !grid.autoFit || !imgAspect) return;
+    const fitted = autoFitGrid(grid.cellSize, imgAspect);
+    const columns = Math.round(100 / grid.cellSize);
+    const target = fitGridColumns(columns, imgAspect);
+    const isFitted =
+      Math.abs(100 / grid.cellSize - columns) < 1e-6 &&
+      Math.abs(grid.offsetX) < 1e-6 &&
+      Math.abs(grid.offsetY - target.offsetY) < 1e-3;
+    if (!isFitted) onGridChange({ ...grid, ...fitted });
+  }, [grid, imgAspect, onGridChange]);
 
   // ── Déplacements sur la grille ───────────────────────────────────────────────
   const snapActive = grid.enabled && grid.snapTokens && imgAspect !== null && !isCalibrating;
@@ -590,7 +550,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
   const openPlayerView = () => {
     // On respecte le choix du MJ : ouvrir la vue joueur ne réactive plus le brouillard.
     const url = chapitreId ? `/battlemap?chapitreId=${encodeURIComponent(chapitreId)}` : "/battlemap";
-    window.open(url, "_blank", "noopener");
+    openAppWindow(url, STREAM_WINDOW_NAME);
     setPlayerTabOpen(true);
   };
 
@@ -656,7 +616,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
       setCalibration({ ...calibration, start: null, current: null });
       return;
     }
-    onGridChange({ ...grid, ...fitted, enabled: true });
+    onGridChange({ ...grid, ...fitted, enabled: true, autoFit: false });
     setCalibration(null);
   }, [calibration, imgAspect, grid, onGridChange]);
 
@@ -1524,7 +1484,11 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
               {/* flex : le bouton s'étire à la hauteur de la barre, comme ses voisins directs */}
               <div className="relative flex">
                 <button
-                  onClick={() => setIsGridPanelOpen((v) => !v)}
+                  onClick={() => {
+                    // Un clic sur la grille éteinte l'active aussitôt : visible et calée sur l'image.
+                    if (!grid.enabled) enableGrid();
+                    setIsGridPanelOpen((v) => !v || !grid.enabled);
+                  }}
                   className={`p-1.5 rounded-lg backdrop-blur border transition-colors ${grid.enabled ? "bg-amber-500/25 border-amber-300/40 text-amber-200" : "bg-black/60 border-white/20 text-white/70 hover:text-white"}`}
                   title="Quadrillage"
                 >
@@ -1542,6 +1506,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                         setCalibration({ cols: 1, rows: 1, start: null, current: null });
                       }}
                       onClose={() => setIsGridPanelOpen(false)}
+                      aspect={imgAspect}
                     />
                   </div>
                 )}

@@ -6,48 +6,56 @@
 @font-face {
     font-family: 'Gillune';
     src: url('/gillune-font-family/gillune-regular.otf') format('opentype');
+    font-display: swap;
     font-weight: 400;
     font-style: normal;
 }
 @font-face {
     font-family: 'Gillune';
     src: url('/gillune-font-family/gillune-italic.otf') format('opentype');
+    font-display: swap;
     font-weight: 400;
     font-style: italic;
 }
 @font-face {
     font-family: 'Gillune';
     src: url('/gillune-font-family/gillune-medium.otf') format('opentype');
+    font-display: swap;
     font-weight: 500;
     font-style: normal;
 }
 @font-face {
     font-family: 'Gillune';
     src: url('/gillune-font-family/gillune-semibold.otf') format('opentype');
+    font-display: swap;
     font-weight: 600;
     font-style: normal;
 }
 @font-face {
     font-family: 'Gillune';
     src: url('/gillune-font-family/gillune-bold.otf') format('opentype');
+    font-display: swap;
     font-weight: 700;
     font-style: normal;
 }
 @font-face {
     font-family: 'Gillune';
     src: url('/gillune-font-family/gillune-bold-italic.otf') format('opentype');
+    font-display: swap;
     font-weight: 700;
     font-style: italic;
 }
 @font-face {
     font-family: 'Gillune';
     src: url('/gillune-font-family/gillune-extrabold.otf') format('opentype');
+    font-display: swap;
     font-weight: 800;
     font-style: normal;
 }
 @font-face {
     font-family: 'Gillune';
     src: url('/gillune-font-family/gillune-black.otf') format('opentype');
+    font-display: swap;
     font-weight: 900;
     font-style: normal;
 }
