@@ -4,12 +4,14 @@ import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
   Coins, Package, Shield, Sword, Target, Backpack,
-  Loader2, Plus, Minus, Trash2, X, Save,
+  Loader2, Plus, Minus, Trash2, X, Save, Gift,
 } from "lucide-react";
 import { CompendiumItemSelect, CUSTOM_ITEM_VALUE } from "@/components/personnage/cof/CompendiumItemSelect";
 import EquipementWizard from "@/components/compendium/cof/equipement/MagicalItemWizard";
 import type { EquipementType } from "@/components/compendium/cof/equipement/MagicalItemWizard";
 import { useInventory, type ItemType } from "@/hooks/systems/cof/personnage/useInventory";
+import { PurseQuickActions } from "@/components/personnage/cof/PurseQuickActions";
+import { TransferItemDialog } from "@/components/personnage/cof/TransferItemDialog";
 
 interface InventoryTabMobileProps {
   pjId: string;
@@ -26,7 +28,8 @@ export default function InventoryTabMobile({
   pjId, pnjId, profilId, pjStats, onUpdateStats, readOnly = false, autoOpenItemId, onInventoryChange,
 }: InventoryTabMobileProps) {
   const {
-    isLoading, unifiedItems, weaponsAndArmor, genericItems, pa, po, pc, updateBourse, toggleEquip, saveItem, deleteItem, fetchCompendiumItems
+    isLoading, unifiedItems, weaponsAndArmor, genericItems, pa, po, pc, updateBourse, toggleEquip, saveItem, deleteItem, fetchCompendiumItems,
+    fetchTransferTargets, transferItem,
   } = useInventory({ pjId, pnjId, profilId, pjStats, onUpdateStats, onInventoryChange });
 
   // Quick-edit bottom sheet
@@ -38,6 +41,7 @@ export default function InventoryTabMobile({
   const [editQte, setEditQte] = useState(1);
   const [editIsEquipped, setEditIsEquipped] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [itemToGive, setItemToGive] = useState<any | null>(null);
   const [editCompendiumItems, setEditCompendiumItems] = useState<any[]>([]);
   const [isFetchingEditCompendium, setIsFetchingEditCompendium] = useState(false);
 
@@ -189,7 +193,8 @@ export default function InventoryTabMobile({
   return (
     <div className="space-y-2 animate-in fade-in duration-200">
       {/* BOURSE */}
-      <div className="rounded-xl border border-[#E3CCCD]/20 bg-[#1E1941]/40 p-2 flex items-center justify-between">
+      <div className="rounded-xl border border-[#E3CCCD]/20 bg-[#1E1941]/40 p-2 space-y-2">
+       <div className="flex items-center justify-between">
         <span className="text-[9px] uppercase tracking-[0.2em] text-yellow-400 flex items-center gap-1">
           <Coins className="w-3 h-3" /> Bourse
         </span>
@@ -217,6 +222,10 @@ export default function InventoryTabMobile({
             </div>
           ))}
         </div>
+       </div>
+        {!readOnly && (
+          <PurseQuickActions compact purse={{ po, pa, pc }} onChange={(next) => updateBourse(next.pa, next.po, next.pc)} />
+        )}
       </div>
 
       {/* ARMES & ARMURES */}
@@ -388,12 +397,22 @@ export default function InventoryTabMobile({
               )}
             </div>
             <div className="flex gap-2 px-4 pb-4">
-              <button type="button" disabled={isSaving} onClick={handleDelete} className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-red-400/30 bg-red-400/10 text-red-300 text-[12px] font-semibold hover:bg-red-400/20 transition-colors disabled:opacity-60"><Trash2 className="w-3.5 h-3.5" /> Supprimer</button>
+              <button type="button" disabled={isSaving} onClick={handleDelete} title="Supprimer" className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-red-400/30 bg-red-400/10 text-red-300 text-[12px] font-semibold hover:bg-red-400/20 transition-colors disabled:opacity-60"><Trash2 className="w-3.5 h-3.5" /></button>
+              <button type="button" disabled={isSaving} onClick={() => { setItemToGive(editItem); setEditItem(null); }} className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-[#E3CCCD]/25 bg-white/5 text-[#E3CCCD] text-[12px] font-semibold hover:bg-white/10 transition-colors disabled:opacity-60"><Gift className="w-3.5 h-3.5" /> Donner</button>
               <button type="button" disabled={isSaving || !editNom.trim()} onClick={handleSave} className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-[#E3CCCD]/30 bg-[#E3CCCD]/12 text-[#E3CCCD] text-[12px] font-semibold hover:bg-[#E3CCCD]/20 transition-colors disabled:opacity-60"><Save className="w-3.5 h-3.5" /> {isSaving ? "Sauvegarde..." : "Sauvegarder"}</button>
             </div>
           </div>
         </div>,
         document.body,
+      )}
+
+      {itemToGive && !readOnly && (
+        <TransferItemDialog
+          item={itemToGive}
+          loadTargets={fetchTransferTargets}
+          onTransfer={(target, qte) => transferItem(itemToGive, target, qte)}
+          onClose={() => setItemToGive(null)}
+        />
       )}
 
       {/* BOTTOM SHEET : AJOUT */}
