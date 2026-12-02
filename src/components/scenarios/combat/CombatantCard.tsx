@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ChevronDown, CopyPlus, Crosshair, Maximize2, Minimize2, Minus, Pencil, Plus, Shield, Swords, Wand2, Zap, Heart, X } from "lucide-react";
 import { MagicCard } from "@/components/ui/MagicCard";
 import { RangCard } from "@/components/ui/RangCard";
@@ -35,7 +35,7 @@ function signedNum(n: number) {
     return n >= 0 ? `+${n}` : String(n);
 }
 
-function FlatVoieList({ voies, sections }: { voies: VoieEntry[]; sections: Set<VoieSection> }) {
+function FlatVoieList({ voies, sections, wide = false }: { voies: VoieEntry[]; sections: Set<VoieSection>; wide?: boolean }) {
     const groups = voies
         .map(voie => ({
             voie,
@@ -51,7 +51,7 @@ function FlatVoieList({ voies, sections }: { voies: VoieEntry[]; sections: Set<V
     }
 
     return (
-        <div className="space-y-3">
+        <div className={wide ? "grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-4 gap-y-4 items-start content-start" : "space-y-3"}>
             {groups.map(({ voie, rangs }) => (
                 <div key={voie.id}>
                     <div className="flex items-center gap-1.5 mb-1.5">
@@ -65,6 +65,85 @@ function FlatVoieList({ voies, sections }: { voies: VoieEntry[]; sections: Set<V
                     </div>
                 </div>
             ))}
+        </div>
+    );
+}
+
+/**
+ * Vrai si l'un des textes est coupé (ellipse ou nombre de lignes limité) : il y a
+ * alors quelque chose à déplier. Mesuré tant que l'élément est replié ; une fois
+ * déplié, on garde la dernière mesure pour pouvoir le replier.
+ */
+function useIsTruncated(refs: RefObject<HTMLElement | null>[], isOpen: boolean, content: string): boolean {
+    const [truncated, setTruncated] = useState(false);
+    useLayoutEffect(() => {
+        if (isOpen) return;
+        const els = refs.map((r) => r.current).filter((el): el is HTMLElement => !!el);
+        const check = () => setTruncated(els.some((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1));
+        check();
+        if (typeof ResizeObserver === "undefined") return;
+        const ro = new ResizeObserver(check);
+        els.forEach((el) => ro.observe(el));
+        return () => ro.disconnect();
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- les refs sont stables
+    }, [isOpen, content]);
+    return truncated;
+}
+
+interface AttackLike {
+    attaque_base?: string;
+    dm?: string;
+}
+
+function AttackItem({ attack, variant, isOpen, onToggle }: { attack: AttackLike; variant: "monster" | "default"; isOpen: boolean; onToggle: () => void }) {
+    const nameRef = useRef<HTMLDivElement>(null);
+    const dmRef = useRef<HTMLDivElement>(null);
+    const canExpand = useIsTruncated([nameRef, dmRef], isOpen, `${attack.attaque_base}|${attack.dm}`);
+    const isMonsterStyle = variant === "monster";
+    return (
+        <div
+            onClick={canExpand ? (e) => { e.stopPropagation(); onToggle(); } : undefined}
+            className={`rounded-lg px-2.5 py-2 border transition-colors ${isMonsterStyle ? "bg-red-950/30 border-red-500/20" : "bg-white/6 border-white/10"} ${
+                canExpand ? `cursor-pointer ${isMonsterStyle ? "hover:border-red-500/40" : "hover:border-white/20"}` : ""
+            }`}
+        >
+            <div className="flex items-center justify-between gap-2">
+                <div className="text-white flex-1 min-w-0 pr-1">
+                    <div ref={nameRef} className={`text-xs font-semibold ${isOpen ? "" : "truncate"}`}>{attack.attaque_base || "Attaque"}</div>
+                    {attack.dm && <div ref={dmRef} className={`text-[10px] text-white/45 ${isOpen ? "" : "truncate"}`}>{attack.dm}</div>}
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                    <div className={`px-1.5 py-0.5 rounded border text-[8px] tracking-wider uppercase ${isMonsterStyle ? "border-red-400/20 text-red-300/60" : "border-white/15 text-white/55"}`}>action</div>
+                    {canExpand && <ChevronDown className={`w-3 h-3 text-white/30 transition-transform ${isOpen ? "rotate-180" : ""}`} />}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+interface CapacityLike {
+    nom?: string;
+    type?: string;
+    description?: string;
+}
+
+function CapacityItem({ capacity, isOpen, onToggle }: { capacity: CapacityLike; isOpen: boolean; onToggle: () => void }) {
+    const nameRef = useRef<HTMLSpanElement>(null);
+    const descriptionRef = useRef<HTMLParagraphElement>(null);
+    const canExpand = useIsTruncated([nameRef, descriptionRef], isOpen, `${capacity.nom}|${capacity.description}`);
+    return (
+        <div
+            onClick={canExpand ? (e) => { e.stopPropagation(); onToggle(); } : undefined}
+            className={`bg-white/5 rounded-lg px-2.5 py-2 border border-white/10 transition-colors ${canExpand ? "cursor-pointer hover:border-white/20" : ""}`}
+        >
+            <div className="flex items-center justify-between gap-2 mb-0.5">
+                <span ref={nameRef} className={`text-xs font-semibold text-white min-w-0 ${isOpen ? "" : "truncate"}`}>{capacity.nom}</span>
+                <div className="flex items-center gap-1 shrink-0">
+                    {capacity.type && <span className="text-[8px] uppercase tracking-wider text-white/45 border border-white/15 rounded px-1 py-0.5">{capacity.type}</span>}
+                    {canExpand && <ChevronDown className={`w-3 h-3 text-white/30 transition-transform ${isOpen ? "rotate-180" : ""}`} />}
+                </div>
+            </div>
+            {capacity.description && <p ref={descriptionRef} className={`text-[10px] text-white/50 leading-relaxed ${isOpen ? "" : "line-clamp-2"}`}>{capacity.description}</p>}
         </div>
     );
 }
@@ -151,6 +230,18 @@ export function CombatantCard({ combatant, onUpdatePv, onToggleCondition, onClos
 
     const usesMonsterStyle = isMonster || isNpcMonsterMode;
 
+    const caracValues = STAT_ORDER.map((key) => {
+        // Tout PNJ (y compris combattant/monstre) stocke ses caractéristiques
+        // dans stats.caracteristiques, pas au format bestiaire de details.stats.
+        if (isPJLike || (isNPC && Object.keys(caract).length > 0)) {
+            const raw = caract[key];
+            return { key, value: raw !== undefined ? String(raw) : "-" };
+        }
+        const statsMap = combatant.details?.stats as MonsterStatsMap | undefined;
+        const statVal = statsMap?.[key] ?? statsMap?.[key.toLowerCase()];
+        return { key, value: statVal ? signedNum(toNumber(statVal.mod, 0)) : "-" };
+    });
+
     const attacks = usesMonsterStyle
         ? (combatant.details?.attaques?.length
             ? combatant.details.attaques
@@ -225,7 +316,7 @@ export function CombatantCard({ combatant, onUpdatePv, onToggleCondition, onClos
             )}
             <div
                 onClick={() => setEditOpen(true)}
-                className={`relative flex rounded-2xl backdrop-blur-2xl overflow-hidden shadow-[0_20px_60px_rgba(0,0,0,0.5)] cursor-pointer ${
+                className={`relative flex rounded-2xl backdrop-blur-2xl overflow-hidden shadow-[0_20px_60px_rgba(0,0,0,0.5)] cursor-pointer ${isExpanded ? "w-[94vw] max-w-[1600px] h-[88vh]" : ""} ${
                     isMonster ? "border border-red-500/30" : isNPC ? "border border-purple-500/30" : "border border-white/15"
                 }`}
                 style={{ background: isMonster
@@ -341,49 +432,62 @@ export function CombatantCard({ combatant, onUpdatePv, onToggleCondition, onClos
                             </div>
                         </div>
                     )}
-                </div>
 
-                <div className="w-px self-stretch bg-[#E3CCCD]/12 relative z-10" />
-
-                {/* COL 2 : Stats combat */}
-                <div className="relative z-10 flex flex-col justify-between py-3 px-2 shrink-0 w-15 self-stretch">
-                    <div className="flex flex-col justify-around flex-1">
-                        {quickStats.map((stat, i) => (
-                            <div key={i} className="flex items-center justify-between gap-1 px-0.5" title={stat.label}>
-                                <span className="text-white/35">{stat.icon}</span>
-                                <span className="text-[10px] text-[#E3CCCD] font-bold">{stat.value}</span>
+                    {/* Grand format : stats sous la carte */}
+                    {isExpanded && (
+                        <div className="mt-3 w-48 rounded-xl border border-white/10 bg-black/20 px-2.5 py-2 space-y-2" onClick={(e) => e.stopPropagation()}>
+                            <div className="grid grid-cols-5 gap-1">
+                                {quickStats.map((stat, i) => (
+                                    <div key={i} className="flex flex-col items-center gap-0.5" title={stat.label}>
+                                        <span className="text-white/35">{stat.icon}</span>
+                                        <span className="text-[10px] text-[#E3CCCD] font-bold">{stat.value}</span>
+                                    </div>
+                                ))}
                             </div>
-                        ))}
-                    </div>
-                    <div className="h-px bg-white/10 my-1" />
-                    <div className="flex flex-col justify-around flex-1">
-                        {STAT_ORDER.map((statKey) => {
-                            let displayVal: string;
-                            // Tout PNJ (y compris combattant/monstre) stocke ses caractéristiques
-                            // dans stats.caracteristiques, pas au format bestiaire de details.stats.
-                            if (isPJLike || (isNPC && Object.keys(caract).length > 0)) {
-                                const raw = caract[statKey];
-                                displayVal = raw !== undefined ? String(raw) : "-";
-                            } else {
-                                const statsMap = combatant.details?.stats as MonsterStatsMap | undefined;
-                                const statVal = statsMap?.[statKey] ?? statsMap?.[statKey.toLowerCase()];
-                                const mod = statVal ? toNumber(statVal.mod, 0) : null;
-                                displayVal = mod !== null ? signedNum(mod) : "-";
-                            }
-                            return (
-                                <div key={statKey} className="flex items-center justify-between gap-1 px-0.5">
-                                    <span className="text-[8px] text-white/35 font-medium tracking-wider">{statKey}</span>
-                                    <span className="text-[10px] text-[#E3CCCD] font-bold">{displayVal}</span>
-                                </div>
-                            );
-                        })}
-                    </div>
+                            <div className="h-px bg-white/10" />
+                            <div className="grid grid-cols-3 gap-x-3 gap-y-1">
+                                {caracValues.map(({ key, value }) => (
+                                    <div key={key} className="flex items-center justify-between gap-1">
+                                        <span className="text-[8px] text-white/35 font-medium tracking-wider">{key}</span>
+                                        <span className="text-[10px] text-[#E3CCCD] font-bold">{value}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                 </div>
+
+                {!isExpanded && (
+                    <>
+                        <div className="w-px self-stretch bg-[#E3CCCD]/12 relative z-10" />
+
+                        {/* COL 2 : Stats combat */}
+                        <div className="relative z-10 flex flex-col justify-between py-3 px-2 shrink-0 w-15 self-stretch">
+                            <div className="flex flex-col justify-around flex-1">
+                                {quickStats.map((stat, i) => (
+                                    <div key={i} className="flex items-center justify-between gap-1 px-0.5" title={stat.label}>
+                                        <span className="text-white/35">{stat.icon}</span>
+                                        <span className="text-[10px] text-[#E3CCCD] font-bold">{stat.value}</span>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="h-px bg-white/10 my-1" />
+                            <div className="flex flex-col justify-around flex-1">
+                                {caracValues.map(({ key, value }) => (
+                                    <div key={key} className="flex items-center justify-between gap-1 px-0.5">
+                                        <span className="text-[8px] text-white/35 font-medium tracking-wider">{key}</span>
+                                        <span className="text-[10px] text-[#E3CCCD] font-bold">{value}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </>
+                )}
 
                 <div className="w-px self-stretch bg-[#E3CCCD]/12 relative z-10" />
 
                 {/* COL 3 : Nom + onglets + contenu */}
-                <div className="relative z-10 flex flex-col p-3 w-64 gap-2 self-start">
+                <div className={`relative z-10 flex flex-col p-3 gap-2 ${isExpanded ? "flex-1 min-w-0 min-h-0 self-stretch" : "w-64 self-start"}`}>
                     {isNPC && (
                         <div className="flex items-start justify-between gap-2">
                             <span className="font-serif text-sm text-[#E3CCCD] font-semibold leading-tight truncate flex-1">{displayName}</span>
@@ -401,7 +505,7 @@ export function CombatantCard({ combatant, onUpdatePv, onToggleCondition, onClos
                             {combatant.notes ? <p className="text-[10px] text-white/45 whitespace-pre-wrap wrap-break-word">{combatant.notes}</p> : null}
                         </div>
                     ) : isPJLike ? (
-                        <div className="space-y-1.5">
+                        <div className={isExpanded ? "flex flex-col gap-1.5 flex-1 min-h-0" : "space-y-1.5"}>
                             {/* Chips de filtre */}
                             <div className="flex gap-1 flex-wrap">
                                 {VOIE_FILTER_OPTIONS.map(opt => {
@@ -417,12 +521,12 @@ export function CombatantCard({ combatant, onUpdatePv, onToggleCondition, onClos
                                     );
                                 })}
                             </div>
-                            <div className="overflow-y-auto scrollbar-none max-h-64 space-y-2">
-                                <FlatVoieList voies={combatant.voies ?? []} sections={voieFilters} />
+                            <div className={`overflow-y-auto space-y-2 ${isExpanded ? "flex-1 min-h-0 pr-1" : "scrollbar-none max-h-64"}`}>
+                                <FlatVoieList voies={combatant.voies ?? []} sections={voieFilters} wide={isExpanded} />
                                 {combatant.familiers?.length ? (
                                     <div className="border-t border-white/8 pt-2">
                                         <p className="text-[8px] uppercase tracking-widest text-white/25 mb-1.5">Familiers</p>
-                                        <div className="space-y-1">
+                                        <div className={isExpanded ? "grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-1.5 items-start content-start" : "space-y-1"}>
                                             {combatant.familiers.map((f) => (
                                                 <div key={f.id} className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-[#6ee7b7]/5 border border-[#6ee7b7]/15">
                                                     <img src={f.image_url || "/default-avatar.png"} alt={f.name} className="w-6 h-6 rounded-full object-cover border border-white/20 shrink-0" />
@@ -446,79 +550,36 @@ export function CombatantCard({ combatant, onUpdatePv, onToggleCondition, onClos
                             </div>
                         </div>
                     ) : usesMonsterStyle ? (
-                        <div className="overflow-y-auto space-y-1.5 scrollbar-none max-h-72">
+                        <div className={`overflow-y-auto ${isExpanded ? "flex-1 min-h-0 pr-1 grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-1.5 items-start content-start" : "space-y-1.5 scrollbar-none max-h-72"}`}>
                             {attacks.map((atk, idx) => {
-                                const isOpen = expandedAttacks.has(idx);
                                 return (
-                                    <div key={idx}
-                                        onClick={(e) => { e.stopPropagation(); toggleAttack(idx); }}
-                                        className="bg-red-950/30 rounded-lg px-2.5 py-2 border border-red-500/20 cursor-pointer hover:border-red-500/40 transition-colors"
-                                    >
-                                        <div className="flex items-center justify-between gap-2">
-                                            <div className="text-white flex-1 min-w-0 pr-1">
-                                                <div className={`text-xs font-semibold ${isOpen ? '' : 'truncate'}`}>{atk.attaque_base || "Attaque"}</div>
-                                                {atk.dm && <div className={`text-[10px] text-white/45 ${isOpen ? '' : 'truncate'}`}>{atk.dm}</div>}
-                                            </div>
-                                            <div className="flex items-center gap-1 shrink-0">
-                                                <div className="px-1.5 py-0.5 rounded border border-red-400/20 text-[8px] text-red-300/60 tracking-wider uppercase">action</div>
-                                                <ChevronDown className={`w-3 h-3 text-white/30 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                                            </div>
-                                        </div>
-                                    </div>
+                                    <AttackItem key={idx} attack={atk} variant="monster" isOpen={expandedAttacks.has(idx)} onToggle={() => toggleAttack(idx)} />
                                 );
                             })}
                             {capacities.length ? (
                                 <>
-                                    <div className="h-px bg-red-500/15 my-1" />
+                                    <div className="h-px bg-red-500/15 my-1 col-span-full" />
                                     {capacities.map((cap, idx) => {
                                         const capIdx = attacks.length + idx;
-                                        const isOpen = expandedAttacks.has(capIdx);
                                         return (
-                                            <div key={idx}
-                                                onClick={(e) => { e.stopPropagation(); toggleAttack(capIdx); }}
-                                                className="bg-white/5 rounded-lg px-2.5 py-2 border border-white/10 cursor-pointer hover:border-white/20 transition-colors"
-                                            >
-                                                <div className="flex items-center justify-between gap-2 mb-0.5">
-                                                    <span className="text-xs font-semibold text-white truncate">{cap.nom}</span>
-                                                    <div className="flex items-center gap-1 shrink-0">
-                                                        {cap.type && <span className="text-[8px] uppercase tracking-wider text-white/45 border border-white/15 rounded px-1 py-0.5">{cap.type}</span>}
-                                                        <ChevronDown className={`w-3 h-3 text-white/30 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                                                    </div>
-                                                </div>
-                                                {cap.description && <p className={`text-[10px] text-white/50 leading-relaxed ${isOpen ? '' : 'line-clamp-2'}`}>{cap.description}</p>}
-                                            </div>
+                                            <CapacityItem key={idx} capacity={cap} isOpen={expandedAttacks.has(capIdx)} onToggle={() => toggleAttack(capIdx)} />
                                         );
                                     })}
                                 </>
                             ) : null}
                         </div>
                     ) : (
-                        <div className="overflow-y-auto space-y-1.5 scrollbar-none max-h-72">
+                        <div className={`overflow-y-auto ${isExpanded ? "flex-1 min-h-0 pr-1 grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-1.5 items-start content-start" : "space-y-1.5 scrollbar-none max-h-72"}`}>
                             {attacks.map((atk, idx) => {
-                                const isOpen = expandedAttacks.has(idx);
                                 return (
-                                    <div key={idx}
-                                        onClick={(e) => { e.stopPropagation(); toggleAttack(idx); }}
-                                        className="bg-white/6 rounded-lg px-2.5 py-2 border border-white/10 cursor-pointer hover:border-white/20 transition-colors"
-                                    >
-                                        <div className="flex items-center justify-between gap-2">
-                                            <div className="text-white flex-1 min-w-0 pr-1">
-                                                <div className={`text-xs font-semibold ${isOpen ? '' : 'truncate'}`}>{atk.attaque_base || "Attaque"}</div>
-                                                {atk.dm && <div className={`text-[10px] text-white/45 ${isOpen ? '' : 'truncate'}`}>{atk.dm}</div>}
-                                            </div>
-                                            <div className="flex items-center gap-1 shrink-0">
-                                                <div className="px-1.5 py-0.5 rounded border border-white/15 text-[8px] text-white/55 tracking-wider uppercase">action</div>
-                                                <ChevronDown className={`w-3 h-3 text-white/30 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                                            </div>
-                                        </div>
-                                    </div>
+                                    <AttackItem key={idx} attack={atk} variant="default" isOpen={expandedAttacks.has(idx)} onToggle={() => toggleAttack(idx)} />
                                 );
                             })}
                             {combatant.voies?.length ? (
                                 <>
-                                    <div className="h-px bg-white/10 my-1" />
+                                    <div className="h-px bg-white/10 my-1 col-span-full" />
                                     {/* Chips de filtre */}
-                                    <div className="flex gap-1 flex-wrap mb-1.5">
+                                    <div className="flex gap-1 flex-wrap mb-1.5 col-span-full">
                                         {VOIE_FILTER_OPTIONS.map(opt => {
                                             const active = voieFilters.has(opt.key);
                                             return (
@@ -532,7 +593,9 @@ export function CombatantCard({ combatant, onUpdatePv, onToggleCondition, onClos
                                             );
                                         })}
                                     </div>
-                                    <FlatVoieList voies={combatant.voies} sections={voieFilters} />
+                                    <div className="col-span-full">
+                                        <FlatVoieList voies={combatant.voies} sections={voieFilters} wide={isExpanded} />
+                                    </div>
                                 </>
                             ) : null}
                         </div>
