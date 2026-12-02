@@ -302,6 +302,11 @@ export interface BattleMapGrid {
   diagonalRule: DiagonalRule;
   /** Mesures de déplacement affichées aussi sur l'écran streaming. */
   showMovesToPlayers: boolean;
+  /**
+   * Grille calée automatiquement sur l'image (cases entières sur la largeur).
+   * Faux après un calage manuel sur une grille dessinée (outil, décalages).
+   */
+  autoFit: boolean;
 }
 
 /** one : 1 case par diagonale ; alternate : 1-2-1 ; euclidean : distance réelle. */
@@ -323,6 +328,7 @@ export const DEFAULT_GRID: BattleMapGrid = {
   metersPerCell: 1.5,
   diagonalRule: "one",
   showMovesToPlayers: true,
+  autoFit: true,
 };
 
 /**
@@ -366,6 +372,8 @@ export function normalizeGrid(raw: unknown): BattleMapGrid {
     metersPerCell: clampNumber(g.metersPerCell, 0.1, 100, DEFAULT_GRID.metersPerCell),
     diagonalRule: DIAGONAL_RULES.includes(g.diagonalRule as DiagonalRule) ? (g.diagonalRule as DiagonalRule) : DEFAULT_GRID.diagonalRule,
     showMovesToPlayers: typeof g.showMovesToPlayers === "boolean" ? g.showMovesToPlayers : DEFAULT_GRID.showMovesToPlayers,
+    // Grilles enregistrées avant le calage automatique : on garde leur réglage manuel.
+    autoFit: typeof g.autoFit === "boolean" ? g.autoFit : g.cellSize === undefined,
   };
 }
 

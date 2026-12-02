@@ -117,7 +117,8 @@ const isGrid = (v: unknown) =>
   (v.snapTokens === undefined || typeof v.snapTokens === "boolean") &&
   (v.metersPerCell === undefined || (isFiniteNumber(v.metersPerCell) && v.metersPerCell >= 0.1 && v.metersPerCell <= 100)) &&
   (v.diagonalRule === undefined || DIAGONAL_RULES.has(v.diagonalRule as string)) &&
-  (v.showMovesToPlayers === undefined || typeof v.showMovesToPlayers === "boolean");
+  (v.showMovesToPlayers === undefined || typeof v.showMovesToPlayers === "boolean") &&
+  (v.autoFit === undefined || typeof v.autoFit === "boolean");
 
 // Vision des PJ : mêmes bornes que normalizeVision (types.ts).
 const MAX_VISION_TOKENS = 200;

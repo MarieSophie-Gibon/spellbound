@@ -122,3 +122,44 @@ export function gridFromCalibration(
   const wrap = (v: number) => ((v % cellSize) + cellSize) % cellSize;
   return { cellSize, offsetX: wrap(left), offsetY: wrap(top) };
 }
+
+/** Bornes du nombre de cases en largeur proposées par le calage automatique. */
+export const AUTO_FIT_MIN_COLS = 4;
+export const AUTO_FIT_MAX_COLS = Math.floor(100 / GRID_CELL_MIN);
+
+/**
+ * Cale la grille sur l'image : `cols` cases entières sur la largeur, partant du
+ * bord gauche ; le reste éventuel en hauteur est partagé entre le haut et le bas.
+ */
+export function fitGridColumns(cols: number, aspect: number): { cellSize: number; offsetX: number; offsetY: number } {
+  const n = Math.min(AUTO_FIT_MAX_COLS, Math.max(Math.ceil(100 / GRID_CELL_MAX), Math.round(cols)));
+  const cellSize = 100 / n;
+  const height = 100 * (aspect > 0 ? aspect : 1);
+  const leftover = height - Math.floor(height / cellSize + 1e-6) * cellSize;
+  // Presque une case entière de reste : c'est une case, pas un reste.
+  const offsetY = leftover > cellSize * 0.98 ? 0 : leftover / 2;
+  return { cellSize, offsetX: 0, offsetY };
+}
+
+/**
+ * Calage automatique : autour du nombre de cases actuel (±25 %), celui pour
+ * lequel les cases tombent le plus juste aussi en hauteur.
+ */
+export function autoFitGrid(currentCellSize: number, aspect: number): { cellSize: number; offsetX: number; offsetY: number } {
+  const target = 100 / (currentCellSize > 0 ? currentCellSize : 5);
+  const ratio = aspect > 0 ? aspect : 1;
+  const min = Math.max(AUTO_FIT_MIN_COLS, Math.floor(target * 0.75));
+  const max = Math.min(AUTO_FIT_MAX_COLS, Math.ceil(target * 1.25));
+  let best = Math.round(target);
+  let bestScore = Number.POSITIVE_INFINITY;
+  for (let n = min; n <= max; n++) {
+    const rows = n * ratio;
+    const misfit = Math.abs(rows - Math.round(rows));
+    const score = misfit + Math.abs(n - target) * 0.01;
+    if (score < bestScore) {
+      bestScore = score;
+      best = n;
+    }
+  }
+  return fitGridColumns(best, ratio);
+}
