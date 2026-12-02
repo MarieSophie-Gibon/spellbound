@@ -25,6 +25,7 @@ const Grimoire = lazy(() => import("@/pages/Grimoire").then((m) => ({ default: m
 const Compendium = lazy(() => import("@/pages/Compendium").then((m) => ({ default: m.Compendium })));
 const CampaignHome = lazy(() => import("@/pages/Campaign").then((m) => ({ default: m.CampaignHome })));
 const Personnages = lazy(() => import("@/pages/Personnages").then((m) => ({ default: m.Personnages })));
+const Album = lazy(() => import("@/pages/Album").then((m) => ({ default: m.Album })));
 const Combat = lazy(() => import("@/pages/Combat").then((m) => ({ default: m.Combat })));
 const Scenarios = lazy(() => import("@/pages/Scenarios").then((m) => ({ default: m.Scenarios })));
 const PlayerView = lazy(() => import("@/pages/PlayerView").then((m) => ({ default: m.PlayerView })));
@@ -144,6 +145,8 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
   const isCampaignRoute = location.pathname.startsWith("/campaign");
   const isCampaignDashboardRoute = /^\/campaign\/?$/.test(location.pathname);
   const isCombatRoute = location.pathname.startsWith("/campaign/combat");
+  // L'album n'a pas d'onglet : la barre latérale se compacte comme sur les autres pages.
+  const isAlbumRoute = location.pathname.startsWith("/campaign/album");
   const canManageActiveCampaign =
     !!activeCampaign &&
     (
@@ -218,7 +221,7 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
             activeTab={getActiveTab()}
             onTabChange={handleTabChange}
             tabs={getTabs()}
-            forceCollapsed={isCombatRoute}
+            forceCollapsed={isCombatRoute || isAlbumRoute}
           />
         )}
 
@@ -366,6 +369,21 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
                       campaignId={activeCampaign.id}
                       isMJ={canManageActiveCampaign}
                       campaignSystem={activeCampaign.system ?? 'COF'}
+                      onBack={() => navigate("/campaign")}
+                    />
+                  ) : (
+                    <Navigate to="/" />
+                  )
+                }
+              />
+              {/* ALBUM PHOTO — MJ et joueurs, ouvert depuis le dashboard de campagne */}
+              <Route
+                path="/campaign/album"
+                element={
+                  activeCampaign ? (
+                    <Album
+                      campaignId={activeCampaign.id}
+                      isMJ={canManageActiveCampaign}
                       onBack={() => navigate("/campaign")}
                     />
                   ) : (

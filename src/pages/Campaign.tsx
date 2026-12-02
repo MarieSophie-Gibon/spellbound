@@ -20,6 +20,7 @@ import {
 import { CampaignHomeMobile } from "@/components/campaign/CampaignHomeMobile";
 import { useIsMobile } from "@/hooks/shared/useIsMobile";
 import { PJList } from "@/components/campaign/PJList";
+import { AlbumNavButton } from "@/components/campaign/album/AlbumNavButton";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useEffect, useRef, useState } from "react";
 import { MagicCard } from "@/components/ui/MagicCard";
@@ -248,6 +249,9 @@ export function CampaignHome({
               </>
             )}
           </div>
+
+          {/* Album photo partagé (page à part) */}
+          <AlbumNavButton campaignId={campaign.id} className="mt-2 mb-1" />
 
           {/* Panneau infos campagne (glassmorphism) */}
           <div className="relative flex-1 min-h-0 rounded-xl border border-white/20 bg-white/[0.07] backdrop-blur-xl shadow-[0_14px_28px_rgba(9,8,26,0.35)] overflow-hidden">
