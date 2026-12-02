@@ -211,6 +211,8 @@ export interface BattleMapGrid {
   /** Échelle pour le décompte des déplacements. */
   metersPerCell: number;
   diagonalRule: DiagonalRule;
+  /** Mesures de déplacement affichées aussi sur l'écran streaming. */
+  showMovesToPlayers: boolean;
 }
 
 /** one : 1 case par diagonale ; alternate : 1-2-1 ; euclidean : distance réelle. */
@@ -231,6 +233,7 @@ export const DEFAULT_GRID: BattleMapGrid = {
   snapTokens: true,
   metersPerCell: 1.5,
   diagonalRule: "one",
+  showMovesToPlayers: true,
 };
 
 /**
@@ -246,6 +249,7 @@ export function resetGrid(grid: BattleMapGrid): BattleMapGrid {
     snapTokens: grid.snapTokens,
     metersPerCell: grid.metersPerCell,
     diagonalRule: grid.diagonalRule,
+    showMovesToPlayers: grid.showMovesToPlayers,
   };
 }
 
@@ -272,6 +276,7 @@ export function normalizeGrid(raw: unknown): BattleMapGrid {
     snapTokens: typeof g.snapTokens === "boolean" ? g.snapTokens : DEFAULT_GRID.snapTokens,
     metersPerCell: clampNumber(g.metersPerCell, 0.1, 100, DEFAULT_GRID.metersPerCell),
     diagonalRule: DIAGONAL_RULES.includes(g.diagonalRule as DiagonalRule) ? (g.diagonalRule as DiagonalRule) : DEFAULT_GRID.diagonalRule,
+    showMovesToPlayers: typeof g.showMovesToPlayers === "boolean" ? g.showMovesToPlayers : DEFAULT_GRID.showMovesToPlayers,
   };
 }
 

@@ -1,5 +1,5 @@
 import { memo, useRef, useState, useCallback, useEffect, useMemo } from "react";
-import { Brush, Cloud, Crosshair, Eye, Grid3x3, ImagePlus, Loader2, Minus, MonitorPlay, Plus, RotateCcw, Trash2, Undo2, Users, X, ZoomIn } from "lucide-react";
+import { Brush, Cloud, Crosshair, Eye, Grid3x3, ImagePlus, Loader2, Minus, MonitorPlay, Plus, RotateCcw, Ruler, TimerReset, Trash2, Undo2, Users, X, ZoomIn } from "lucide-react";
 import { useScenarioBlocksData } from "@/hooks/scenarios/useScenarioBlocksData";
 import { readTokenFaceFromCombatant, type Combatant, type EncounterEntry, type FogRevealStamp, type MapToken } from "./types";
 import { CONDITION_OPTIONS, MAX_EXPLORED_CELLS, defaultTokenVision, type BattleMapGrid, type TokenVision, type VisionState } from "./types";
@@ -111,6 +111,8 @@ export function getTokenNameTagMetrics(tokenSize: number): TokenNameTagMetrics {
 }
 
 const FOG_STAMP_LIMIT = 20000;
+/** Durée d'affichage des mesures de déplacement après le lâcher d'un jeton. */
+const MOVE_TRAILS_LINGER_MS = 3000;
 const FOG_PATH_LIMIT = 2500;
 
 type ImgRect = { left: number; top: number; width: number; height: number };
@@ -316,18 +318,39 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
     turnKey: null,
     origins: {},
   });
-  // Trajets affichés : ceux du tour en cours, ou celui d'un glissement hors combat.
+  // Les mesures ne s'affichent que pendant un glissement et quelques secondes après
+  // le lâcher ; le décompte, lui, est conservé jusqu'au tour suivant ou à sa remise à zéro.
+  const [trailsLinger, setTrailsLinger] = useState(false);
+  const trailsLingerTimerRef = useRef<number | null>(null);
+  const lingerTrails = useCallback(() => {
+    if (trailsLingerTimerRef.current !== null) window.clearTimeout(trailsLingerTimerRef.current);
+    setTrailsLinger(true);
+    trailsLingerTimerRef.current = window.setTimeout(() => {
+      trailsLingerTimerRef.current = null;
+      setTrailsLinger(false);
+    }, MOVE_TRAILS_LINGER_MS);
+  }, []);
+  useEffect(() => () => {
+    if (trailsLingerTimerRef.current !== null) window.clearTimeout(trailsLingerTimerRef.current);
+  }, []);
+  const resetMoveCount = useCallback(() => {
+    if (trailsLingerTimerRef.current !== null) window.clearTimeout(trailsLingerTimerRef.current);
+    trailsLingerTimerRef.current = null;
+    setTrailsLinger(false);
+    setTurnMoves({ turnKey: activeCombatantId ?? null, origins: {} });
+  }, [activeCombatantId]);
+  // Trajets affichés : ceux du tour en cours (ou d'un glissement hors combat), temporairement.
   const visibleMoveOrigins = useMemo(() => {
-    const isCurrentTurn = turnMoves.turnKey !== null && turnMoves.turnKey === (activeCombatantId ?? null);
-    return grid.enabled && (isCurrentTurn || isDraggingToken) ? turnMoves.origins : null;
-  }, [grid.enabled, turnMoves, activeCombatantId, isDraggingToken]);
-  // Écran streaming : sans les combattants cachés aux joueurs.
+    const isCurrentTurn = turnMoves.turnKey === (activeCombatantId ?? null);
+    return grid.enabled && (isDraggingToken || (trailsLinger && isCurrentTurn)) ? turnMoves.origins : null;
+  }, [grid.enabled, turnMoves, activeCombatantId, isDraggingToken, trailsLinger]);
+  // Écran streaming : sans les combattants cachés aux joueurs, et seulement si le MJ le permet.
   const playerMoveOrigins = useMemo(() => {
-    if (!visibleMoveOrigins) return null;
+    if (!visibleMoveOrigins || !grid.showMovesToPlayers) return null;
     const hiddenIds = new Set(combatants.filter((c) => c.hidden).map((c) => c.id));
     const visible = Object.fromEntries(Object.entries(visibleMoveOrigins).filter(([id]) => !hiddenIds.has(id)));
     return Object.keys(visible).length ? visible : null;
-  }, [visibleMoveOrigins, combatants]);
+  }, [visibleMoveOrigins, grid.showMovesToPlayers, combatants]);
   const moveGrid = grid.enabled ? grid : null;
 
   // ── Vision des PJ (cônes dans le brouillard) ─────────────────────────────────
@@ -755,6 +778,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
         if (tokens !== vision.tokens) onVisionChange({ ...vision, tokens });
       }
       setDragPreviewTokens(positions);
+      lingerTrails();
     } else {
       setDragPreviewTokens(null);
     }
@@ -765,7 +789,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
     livePositionsRef.current = null;
     isDraggingTokenRef.current = false;
     setIsDraggingToken(false);
-  }, [mapTokens, onUpdateTokens, visionActive, imgAspect, vision, pjCones, onVisionChange]);
+  }, [mapTokens, onUpdateTokens, visionActive, imgAspect, vision, pjCones, onVisionChange, lingerTrails]);
 
   useEffect(() => {
     if (!isDraggingToken) return;
@@ -1348,6 +1372,28 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                   </div>
                 )}
               </div>
+              {grid.enabled && (
+                <div className="flex items-center gap-1 rounded-xl bg-black/60 backdrop-blur border border-white/15 p-1">
+                  <button
+                    onClick={() => onGridChange({ ...grid, showMovesToPlayers: !grid.showMovesToPlayers })}
+                    className={`p-1.5 rounded-lg border transition-colors ${grid.showMovesToPlayers ? "bg-amber-500/25 border-amber-300/40 text-amber-200" : "bg-transparent border-white/10 text-white/60 hover:text-white"}`}
+                    title={grid.showMovesToPlayers ? "Mesures de déplacement visibles sur l'écran streaming (cliquer pour les masquer)" : "Mesures de déplacement masquées sur l'écran streaming (cliquer pour les afficher)"}
+                    aria-pressed={grid.showMovesToPlayers}
+                  >
+                    <Ruler className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => {
+                      resetMoveCount();
+                      showFogNotice("Décompte remis à zéro");
+                    }}
+                    className="p-1.5 rounded-lg border bg-transparent border-white/10 text-white/60 hover:text-white transition-colors"
+                    title="Remettre à zéro le décompte des déplacements (repart aussi à zéro au tour suivant)"
+                  >
+                    <TimerReset className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
               <button
                 onClick={openPlayerView}
                 className={`p-1.5 rounded-lg backdrop-blur border transition-colors ${playerTabOpen ? "bg-emerald-500/30 border-emerald-400/50 text-emerald-300 hover:bg-emerald-500/40" : "bg-black/60 border-white/20 text-white/70 hover:text-white"}`}

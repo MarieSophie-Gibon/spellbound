@@ -6,7 +6,7 @@ describe("resetGrid", () => {
   it("désactive la grille et remet taille et décalage par défaut, en gardant les préférences", () => {
     const grid: BattleMapGrid = {
       enabled: true, cellSize: 3.2, offsetX: 1.1, offsetY: 0.7, opacity: 0.8, color: "dark", showToPlayers: false,
-      snapTokens: false, metersPerCell: 2, diagonalRule: "alternate",
+      snapTokens: false, metersPerCell: 2, diagonalRule: "alternate", showMovesToPlayers: false,
     };
     expect(resetGrid(grid)).toEqual({
       ...DEFAULT_GRID,
@@ -16,6 +16,7 @@ describe("resetGrid", () => {
       snapTokens: false,
       metersPerCell: 2,
       diagonalRule: "alternate",
+      showMovesToPlayers: false,
     });
   });
 });
@@ -114,6 +115,8 @@ describe("normalizeGrid", () => {
 
   it("accepte une valeur absente ou invalide", () => {
     expect(normalizeGrid(undefined).enabled).toBe(false);
+    expect(normalizeGrid(undefined).showMovesToPlayers).toBe(true);
+    expect(normalizeGrid({ showMovesToPlayers: false }).showMovesToPlayers).toBe(false);
     expect(normalizeGrid("n'importe quoi").cellSize).toBe(5);
   });
 });
