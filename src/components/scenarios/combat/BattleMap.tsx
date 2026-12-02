@@ -1,5 +1,5 @@
 import { memo, useRef, useState, useCallback, useEffect, useMemo } from "react";
-import { Brush, Cloud, Crosshair, Eye, Grid3x3, ImagePlus, Loader2, Minus, MonitorPlay, Plus, RotateCcw, Trash2, Undo2, X, ZoomIn } from "lucide-react";
+import { Brush, Cloud, Crosshair, Eye, Grid3x3, ImagePlus, Loader2, Minus, MonitorPlay, Plus, RotateCcw, Trash2, Undo2, Users, X, ZoomIn } from "lucide-react";
 import { useScenarioBlocksData } from "@/hooks/scenarios/useScenarioBlocksData";
 import { readTokenFaceFromCombatant, type Combatant, type EncounterEntry, type FogRevealStamp, type MapToken } from "./types";
 import { CONDITION_OPTIONS, MAX_EXPLORED_CELLS, defaultTokenVision, type BattleMapGrid, type TokenVision, type VisionState } from "./types";
@@ -11,7 +11,7 @@ import { computeMoveTrails, gridFromCalibration, snapToCell, type MapPoint } fro
 import { MoveTrailsOverlay } from "./MoveTrailsOverlay";
 import { StreamRevealButton, StreamRevealControl, StreamRevealPicker } from "@/components/stream/StreamRevealControl";
 import { useStreamReveal } from "@/hooks/scenarios/useStreamReveal";
-import { candidatesFromCombatants, characterRevealKind, createReveal } from "@/lib/streamReveal";
+import { candidatesFromCombatants, characterRevealKind, createReveal, partyCandidatesFromCombatants } from "@/lib/streamReveal";
 
 interface BattleMapProps {
   chapitreId?: string;
@@ -202,11 +202,14 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
   const [isDragOver, setIsDragOver] = useState(false);
   const [playerTabOpen, setPlayerTabOpen] = useState(false);
 
-  // Révélation de la rencontre sur l'écran streaming (monstres et PNJ visibles).
+  // Révélations sur l'écran streaming : la rencontre (monstres et PNJ visibles)
+  // et la compagnie (PJ visibles).
   const streamReveal = useStreamReveal();
   const encounterSource = `encounter:${chapitreId ?? "none"}`;
+  const partySource = `party:${chapitreId ?? "none"}`;
   const encounterCandidates = useMemo(() => candidatesFromCombatants(combatants), [combatants]);
-  const [isRevealPickerOpen, setIsRevealPickerOpen] = useState(false);
+  const partyCandidates = useMemo(() => partyCandidatesFromCombatants(combatants), [combatants]);
+  const [revealPicker, setRevealPicker] = useState<"encounter" | "party" | null>(null);
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -1357,9 +1360,25 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                 disabled={encounterCandidates.length === 0}
                 title={encounterCandidates.length ? "Révéler la rencontre aux joueurs" : "Aucun monstre ni PNJ visible à révéler"}
                 className="rounded-lg! backdrop-blur border bg-black/60 border-white/20"
-                onClick={() => setIsRevealPickerOpen(true)}
+                onClick={() => setRevealPicker("encounter")}
                 onClear={streamReveal.clear}
               />
+              <button
+                onClick={() => (streamReveal.current?.source === partySource ? streamReveal.clear() : setRevealPicker("party"))}
+                disabled={partyCandidates.length === 0}
+                className={`p-1.5 rounded-lg backdrop-blur border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                  streamReveal.current?.source === partySource
+                    ? "bg-amber-400/15 border-amber-300/40 text-amber-300 hover:bg-amber-400/25"
+                    : "bg-black/60 border-white/20 text-white/70 hover:text-amber-300"
+                }`}
+                title={
+                  streamReveal.current?.source === partySource
+                    ? "Retirer les PJ de l'écran des joueurs"
+                    : partyCandidates.length ? "Montrer les PJ aux joueurs" : "Aucun PJ visible à montrer"
+                }
+              >
+                <Users className="w-4 h-4" />
+              </button>
               <button onClick={() => inputRef.current?.click()} className="p-1.5 rounded-lg bg-black/60 backdrop-blur text-white/70 hover:text-white border border-white/20 transition-colors" title="Remplacer la carte"><ImagePlus className="w-4 h-4" /></button>
               <button
                 onClick={() => {
@@ -1485,15 +1504,17 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
         onChange={(e) => { const file = e.target.files?.[0]; if (file) void handleFile(file); e.target.value = ""; }}
       />
       <StreamRevealControl api={streamReveal} />
-      {isRevealPickerOpen && (
+      {revealPicker && (
         <StreamRevealPicker
-          candidates={encounterCandidates}
-          initialSelected={encounterCandidates.map((c) => c.key)}
-          onClose={() => setIsRevealPickerOpen(false)}
+          title={revealPicker === "party" ? "Montrer les PJ aux joueurs" : "Montrer aux joueurs"}
+          candidates={revealPicker === "party" ? partyCandidates : encounterCandidates}
+          initialSelected={(revealPicker === "party" ? partyCandidates : encounterCandidates).map((c) => c.key)}
+          onClose={() => setRevealPicker(null)}
           onConfirm={(chosen, nameHidden) => {
-            setIsRevealPickerOpen(false);
+            const source = revealPicker === "party" ? partySource : encounterSource;
+            setRevealPicker(null);
             const cards = chosen.map((c) => c.card);
-            streamReveal.reveal(createReveal(encounterSource, characterRevealKind(cards), cards, nameHidden));
+            streamReveal.reveal(createReveal(source, characterRevealKind(cards), cards, nameHidden));
           }}
         />
       )}
