@@ -1,6 +1,8 @@
 import { memo, useRef, useState, useCallback, useEffect, useMemo } from "react";
-import { Brush, Cloud, Crosshair, Flashlight, Grid3x3, ImagePlus, Loader2, Minus, MonitorPlay, Plus, RotateCcw, Ruler, TimerReset, Trash2, Undo2, Users, X, ZoomIn } from "lucide-react";
+import { Brush, Cloud, Crosshair, Flashlight, Grid3x3, ImagePlus, Library, Loader2, Minus, MonitorPlay, Plus, RotateCcw, Ruler, TimerReset, Trash2, Undo2, Users, X, ZoomIn } from "lucide-react";
 import { useScenarioBlocksData } from "@/hooks/scenarios/useScenarioBlocksData";
+import { useCampaignBattlemaps, type LibraryBattlemap } from "@/hooks/campaign/useCampaignBattlemaps";
+import { BattlemapPickerModal } from "./BattlemapPickerModal";
 import { readTokenFaceFromCombatant, type Combatant, type EncounterEntry, type FogRevealStamp, type MapToken } from "./types";
 import { CONDITION_OPTIONS, MAX_EXPLORED_CELLS, defaultTorchVision, type BattleMapGrid, type TokenVision, type VisionState } from "./types";
 import { VisionPanel } from "./VisionPanel";
@@ -18,6 +20,8 @@ import { candidatesFromCombatants, characterRevealKind, createReveal, partyCandi
 
 interface BattleMapProps {
   chapitreId?: string;
+  /** Campagne du combat : donne accès à sa bibliothèque de battlemaps. */
+  campaignId?: string;
   imageUrl: string | null;
   onChange: (url: string | null) => void;
   combatants: Combatant[];
@@ -167,9 +171,11 @@ function computeContainRect(containerW: number, containerH: number, nw: number, 
   return { left: (containerW - w) / 2, top: (containerH - h) / 2, width: w, height: h };
 }
 
-function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters, mapTokens, onUpdateTokens, activeCombatantId, fogEnabled, fogReveals: fogRevealsProp, onFogEnabledChange, onFogRevealsChange, grid, onGridChange, vision, onVisionChange, visionRangeHints, onDragPreviewChange, remoteDragPreview, onPing, remotePing, onOpenCombatant }: BattleMapProps) {
+function BattleMapInner({ chapitreId, campaignId, imageUrl, onChange, combatants, encounters, mapTokens, onUpdateTokens, activeCombatantId, fogEnabled, fogReveals: fogRevealsProp, onFogEnabledChange, onFogRevealsChange, grid, onGridChange, vision, onVisionChange, visionRangeHints, onDragPreviewChange, remoteDragPreview, onPing, remotePing, onOpenCombatant }: BattleMapProps) {
   const scenarioBlocksData = useScenarioBlocksData();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
+  const { data: libraryMaps = [] } = useCampaignBattlemaps(campaignId);
   const mapZoneRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
@@ -742,6 +748,19 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
       onChange(url);
       resetView();
     }
+  };
+
+  // Carte choisie dans la bibliothèque : même remise à zéro qu'un envoi, puis sa grille enregistrée.
+  const handlePickLibraryMap = (map: LibraryBattlemap) => {
+    setIsLibraryOpen(false);
+    if (map.image_url !== imageUrl) {
+      setFogPaths([]);
+      onFogRevealsChange([]);
+      forgetExplored();
+      onChange(map.image_url);
+      resetView();
+    }
+    if (map.grid) onGridChange(map.grid);
   };
 
   const handleMapDrop = (e: React.DragEvent) => {
@@ -1670,6 +1689,9 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
               >
                 <Users className="w-4 h-4" />
               </button>
+              {campaignId && (
+                <button onClick={() => setIsLibraryOpen(true)} className="p-1.5 rounded-lg bg-black/60 backdrop-blur text-white/70 hover:text-white border border-white/20 transition-colors" title="Bibliothèque de battlemaps"><Library className="w-4 h-4" /></button>
+              )}
               <button onClick={() => inputRef.current?.click()} className="p-1.5 rounded-lg bg-black/60 backdrop-blur text-white/70 hover:text-white border border-white/20 transition-colors" title="Remplacer la carte"><ImagePlus className="w-4 h-4" /></button>
               <button
                 onClick={() => {
@@ -1706,6 +1728,18 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                   <p className="text-[13px] text-white/50 group-hover:text-white/70 font-medium">Carte de combat</p>
                   <p className="text-[11px] text-white/25 group-hover:text-white/40">Cliquer ou glisser une image</p>
                 </div>
+                {campaignId && (
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); setIsLibraryOpen(true); }}
+                    className="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 border border-[#E3CCCD]/25 bg-[#E3CCCD]/6 text-[12px] text-[#E3CCCD]/80 hover:text-[#E3CCCD] hover:bg-[#E3CCCD]/12 transition-colors"
+                  >
+                    <Library className="w-4 h-4" />
+                    {libraryMaps.length > 0
+                      ? `Choisir parmi les ${libraryMaps.length} carte${libraryMaps.length > 1 ? "s" : ""} préparée${libraryMaps.length > 1 ? "s" : ""}`
+                      : "Bibliothèque de battlemaps"}
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -1780,6 +1814,15 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
       <input ref={inputRef} type="file" accept="image/*" className="hidden"
         onChange={(e) => { const file = e.target.files?.[0]; if (file) void handleFile(file); e.target.value = ""; }}
       />
+      {isLibraryOpen && campaignId && (
+        <BattlemapPickerModal
+          campaignId={campaignId}
+          currentImageUrl={imageUrl}
+          grid={grid}
+          onPick={handlePickLibraryMap}
+          onClose={() => setIsLibraryOpen(false)}
+        />
+      )}
       <StreamRevealControl api={streamReveal} />
       {revealPicker && (
         <StreamRevealPicker
@@ -1802,6 +1845,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
 function areBattleMapPropsEqual(prev: BattleMapProps, next: BattleMapProps): boolean {
   return (
     prev.chapitreId === next.chapitreId &&
+    prev.campaignId === next.campaignId &&
     prev.imageUrl === next.imageUrl &&
     prev.onChange === next.onChange &&
     prev.combatants === next.combatants &&

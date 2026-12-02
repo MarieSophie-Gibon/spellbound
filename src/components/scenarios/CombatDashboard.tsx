@@ -1619,6 +1619,7 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
         {isHydrated ? (
           <BattleMap
             chapitreId={chapitreId}
+            campaignId={campaignId}
             imageUrl={battlemapUrl}
             onChange={(url) => {
               setBattlemapUrl(url);
