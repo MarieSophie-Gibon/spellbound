@@ -1,5 +1,5 @@
-import { Eye, RotateCcw } from "lucide-react";
-import { VISION_ANGLES, VISION_RANGE_MAX, type TokenVision } from "./types";
+import { Flashlight, RotateCcw } from "lucide-react";
+import { VISION_ANGLES, VISION_RANGE_MAX, VISION_RANGE_MIN, type TokenVision } from "./types";
 
 interface VisionPanelProps {
   name: string;
@@ -7,13 +7,16 @@ interface VisionPanelProps {
   metersPerCell: number;
   /** Portée lue dans les traits du peuple (en cases), si elle existe. */
   peupleRange: number | null;
+  /** Torche par défaut (la plus petite, proportionnelle au jeton). */
+  defaultVision?: TokenVision;
   onChange: (vision: TokenVision) => void;
 }
 
 const meters = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 
-/** Réglages du cône de vision du PJ sélectionné. */
-export function VisionPanel({ name, vision, metersPerCell, peupleRange, onChange }: VisionPanelProps) {
+/** Réglages de la torche (cône de vision) du PJ sélectionné. */
+export function VisionPanel({ name, vision, metersPerCell, peupleRange, defaultVision, onChange }: VisionPanelProps) {
+  const isDefault = !defaultVision || (Math.abs(defaultVision.range - vision.range) < 0.01 && defaultVision.angle === vision.angle);
   const update = (patch: Partial<TokenVision>) => onChange({ ...vision, ...patch });
 
   return (
@@ -23,8 +26,8 @@ export function VisionPanel({ name, vision, metersPerCell, peupleRange, onChange
       onWheel={(e) => e.stopPropagation()}
     >
       <div className="flex items-center gap-2">
-        <Eye className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-        <span className="text-[11px] uppercase tracking-widest text-white/60 font-semibold truncate">Vision · {name}</span>
+        <Flashlight className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+        <span className="text-[11px] uppercase tracking-widest text-white/60 font-semibold truncate">Torche · {name}</span>
       </div>
 
       <div className="space-y-1">
@@ -36,7 +39,7 @@ export function VisionPanel({ name, vision, metersPerCell, peupleRange, onChange
         </div>
         <input
           type="range"
-          min={1}
+          min={VISION_RANGE_MIN}
           max={VISION_RANGE_MAX}
           step={0.5}
           value={vision.range}
@@ -56,7 +59,7 @@ export function VisionPanel({ name, vision, metersPerCell, peupleRange, onChange
 
       <div className="space-y-1.5">
         <span className="text-[10px] uppercase tracking-widest text-white/40">Ouverture</span>
-        <div className="grid grid-cols-5 p-0.5 rounded-lg bg-black/40 border border-white/10">
+        <div className="grid grid-cols-6 p-0.5 rounded-lg bg-black/40 border border-white/10">
           {VISION_ANGLES.map((angle) => (
             <button
               key={angle}
@@ -89,9 +92,19 @@ export function VisionPanel({ name, vision, metersPerCell, peupleRange, onChange
           className="w-full accent-amber-300 cursor-pointer disabled:opacity-30"
         />
         <p className="text-[10px] text-white/35 leading-snug">
-          Suit le déplacement du jeton ; ajustable aussi avec la poignée au bout du cône.
+          Suit le déplacement du jeton (flèche jaune sur son bord) ; ajustable aussi avec la poignée au bout du cône.
         </p>
       </div>
+
+      {defaultVision && !isDefault && (
+        <button
+          type="button"
+          onClick={() => update({ range: defaultVision.range, angle: defaultVision.angle })}
+          className="flex items-center gap-1 text-[11px] text-amber-200/70 hover:text-amber-200"
+        >
+          <RotateCcw className="w-3 h-3" /> Torche par défaut (taille du jeton)
+        </button>
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { Swords } from "lucide-react";
 import { readTokenFaceFromCombatant, type Combatant, type EncounterEntry, type MapToken } from "@/components/scenarios/combat/types";
 import { CONDITION_OPTIONS } from "@/components/scenarios/combat/types";
-import { tokenRingClass, BATTLEMAP_CHANNEL, type BattleMapBroadcast, type BattleMapPing, type FogRevealStamp } from "@/components/scenarios/combat/BattleMap";
+import { FacingMarker, tokenRingClass, BATTLEMAP_CHANNEL, type BattleMapBroadcast, type BattleMapPing, type FogRevealStamp } from "@/components/scenarios/combat/BattleMap";
 import { StreamRevealOverlay } from "@/components/stream/StreamRevealOverlay";
 import { GridOverlay } from "@/components/scenarios/combat/GridOverlay";
 import { normalizeGrid, type BattleMapGrid } from "@/components/scenarios/combat/types";
@@ -297,12 +297,15 @@ export function PlayerView() {
                     const sz = mapTokenSize;
                     const activeConditions = CONDITION_OPTIONS.filter(o => combatant.conditions.includes(o.key));
                     const tokenFace = readTokenFaceFromCombatant(combatant);
+                    const torch = state.vision?.tokens[token.combatantId];
+                    const facing = torch && torch.angle < 360 ? torch.direction : null;
                     return (
                       <div
                         key={token.combatantId}
                         className="absolute z-10"
                         style={{ left: `${smoothed.x}%`, top: `${smoothed.y}%`, transform: "translate(-50%, -50%)" }}
                       >
+                        {facing !== null && <FacingMarker facing={facing} tokenSize={sz} />}
                         {isActive && (
                           <div className="absolute rounded-full border-2 border-amber-400 animate-ping opacity-75" style={{ inset: -6, width: sz + 12, height: sz + 12 }} />
                         )}

@@ -1,10 +1,10 @@
 import { memo, useRef, useState, useCallback, useEffect, useMemo } from "react";
-import { Brush, Cloud, Crosshair, Eye, Grid3x3, ImagePlus, Loader2, Minus, MonitorPlay, Plus, RotateCcw, Ruler, TimerReset, Trash2, Undo2, Users, X, ZoomIn } from "lucide-react";
+import { Brush, Cloud, Crosshair, Flashlight, Grid3x3, ImagePlus, Loader2, Minus, MonitorPlay, Plus, RotateCcw, Ruler, TimerReset, Trash2, Undo2, Users, X, ZoomIn } from "lucide-react";
 import { useScenarioBlocksData } from "@/hooks/scenarios/useScenarioBlocksData";
 import { readTokenFaceFromCombatant, type Combatant, type EncounterEntry, type FogRevealStamp, type MapToken } from "./types";
-import { CONDITION_OPTIONS, MAX_EXPLORED_CELLS, defaultTokenVision, type BattleMapGrid, type TokenVision, type VisionState } from "./types";
+import { CONDITION_OPTIONS, MAX_EXPLORED_CELLS, defaultTorchVision, type BattleMapGrid, type TokenVision, type VisionState } from "./types";
 import { VisionPanel } from "./VisionPanel";
-import { coneTip, conePolygonPoints, directionFromMove, directionTowards, drawVisionReveal, visibleCellKeys } from "./visionMath";
+import { coneTip, conePolygonPoints, directionFromMove, directionTowards, drawVisionReveal, quantizeDirection, visibleCellKeys } from "./visionMath";
 import { GridOverlay } from "./GridOverlay";
 import { GridSettingsPanel } from "./GridSettingsPanel";
 import { computeMoveTrails, gridFromCalibration, snapToCell, type MapPoint } from "./gridMath";
@@ -39,6 +39,8 @@ interface BattleMapProps {
   // Session partagée : ping émis localement, et ping reçu d'un autre MJ.
   onPing?: (ping: { id: number; x: number; y: number }) => void;
   remotePing?: { id: number; x: number; y: number } | null;
+  /** Double-clic sur un jeton : ouvre la fiche du combattant. */
+  onOpenCombatant?: (combatantId: string) => void;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -123,8 +125,33 @@ interface MapTokenMarkerProps {
   isActive: boolean;
   tokenSize: number;
   isSelected: boolean;
+  /** Sens du regard (torche), en degrés ; null : pas de repère. */
+  facing?: number | null;
   onPointerDown: (e: React.PointerEvent, token: MapToken) => void;
+  onDoubleClick?: (combatantId: string) => void;
   setTokenEl: (id: string) => (el: HTMLDivElement | null) => void;
+}
+
+/** Repère du sens du regard : flèche sur le bord du jeton (MJ et écran streaming). */
+export function FacingMarker({ facing, tokenSize }: { facing: number; tokenSize: number }) {
+  const s = Math.max(4, tokenSize * 0.16);
+  return (
+    <div className="absolute inset-0 pointer-events-none z-10" style={{ transform: `rotate(${facing}deg)` }} aria-hidden>
+      <div
+        className="absolute top-1/2"
+        style={{
+          left: "100%",
+          transform: "translate(1px, -50%)",
+          width: 0,
+          height: 0,
+          borderTop: `${s}px solid transparent`,
+          borderBottom: `${s}px solid transparent`,
+          borderLeft: `${s * 1.3}px solid #fcd34d`,
+          filter: "drop-shadow(0 0 2px rgba(0,0,0,0.9))",
+        }}
+      />
+    </div>
+  );
 }
 
 const MapTokenMarker = memo(function MapTokenMarker({
@@ -133,7 +160,9 @@ const MapTokenMarker = memo(function MapTokenMarker({
   isActive,
   tokenSize,
   isSelected,
+  facing,
   onPointerDown,
+  onDoubleClick,
   setTokenEl,
 }: MapTokenMarkerProps) {
   const activeConditions = CONDITION_OPTIONS.filter((o) => combatant.conditions.includes(o.key));
@@ -147,7 +176,9 @@ const MapTokenMarker = memo(function MapTokenMarker({
       style={{ left: `${token.x}%`, top: `${token.y}%`, transform: "translate(-50%, -50%)", zIndex: 20 }}
       className="absolute group/token select-none touch-none"
       onPointerDown={(e) => onPointerDown(e, token)}
+      onDoubleClick={onDoubleClick ? () => onDoubleClick(token.combatantId) : undefined}
     >
+      {facing !== null && facing !== undefined && <FacingMarker facing={facing} tokenSize={tokenSize} />}
       {isActive && (
         <div className="absolute rounded-full border-2 border-amber-400 animate-ping pointer-events-none opacity-75" style={{ inset: -6, width: tokenSize + 12, height: tokenSize + 12 }} />
       )}
@@ -186,7 +217,7 @@ function computeContainRect(containerW: number, containerH: number, nw: number, 
   return { left: (containerW - w) / 2, top: (containerH - h) / 2, width: w, height: h };
 }
 
-function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters, mapTokens, onUpdateTokens, activeCombatantId, fogEnabled, fogReveals: fogRevealsProp, onFogEnabledChange, onFogRevealsChange, grid, onGridChange, vision, onVisionChange, visionRangeHints, onDragPreviewChange, remoteDragPreview, onPing, remotePing }: BattleMapProps) {
+function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters, mapTokens, onUpdateTokens, activeCombatantId, fogEnabled, fogReveals: fogRevealsProp, onFogEnabledChange, onFogRevealsChange, grid, onGridChange, vision, onVisionChange, visionRangeHints, onDragPreviewChange, remoteDragPreview, onPing, remotePing, onOpenCombatant }: BattleMapProps) {
   const scenarioBlocksData = useScenarioBlocksData();
   const inputRef = useRef<HTMLInputElement>(null);
   const mapZoneRef = useRef<HTMLDivElement>(null);
@@ -354,24 +385,41 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
   const moveGrid = grid.enabled ? grid : null;
 
   // ── Vision des PJ (cônes dans le brouillard) ─────────────────────────────────
-  const visionActive = fogEnabled && vision.enabled && imgAspect !== null;
+  // La torche ne s'utilise qu'avec le quadrillage : portée et regard se lisent en cases.
+  const visionActive = fogEnabled && vision.enabled && grid.enabled && imgAspect !== null;
   // Orientation en cours de réglage à la poignée : envoyée au relâcher seulement.
   const [rotatingCone, setRotatingCone] = useState<{ id: string; direction: number } | null>(null);
-  // Cône de chaque PJ visible sur la carte : réglage enregistré, sinon portée du peuple.
-  // Pendant un glissement, il suit le jeton et s'oriente dans le sens du mouvement.
+  // Sens du dernier pas de chaque jeton glissé localement (le regard suit le mouvement).
+  const [dragDirections, setDragDirections] = useState<Record<string, number>>({});
+  const dragDirectionsRef = useRef<Record<string, number>>({});
+  // Diamètre d'un jeton, en cases : la torche par défaut lui est proportionnelle.
+  const tokenCells = useMemo(() => {
+    if (!imgLocalRect || !(imgLocalRect.width > 0) || !(grid.cellSize > 0)) return 1;
+    return tokenSize / ((grid.cellSize / 100) * imgLocalRect.width);
+  }, [imgLocalRect, grid.cellSize, tokenSize]);
+  const defaultTorch = useMemo(() => defaultTorchVision(tokenCells), [tokenCells]);
+  // Torche de chaque PJ visible sur la carte : réglage enregistré, sinon la plus petite,
+  // proportionnelle au jeton. Pendant un glissement, elle suit le jeton et s'oriente
+  // dans le sens du mouvement (8 directions sur la grille).
   const pjCones = useMemo(() => {
     if (!visionActive || !imgAspect) return [];
     return mapTokens.flatMap((token) => {
       const combatant = combatants.find((c) => c.id === token.combatantId);
       if (!combatant || combatant.type !== "pj" || combatant.hidden) return [];
-      let cone: TokenVision = vision.tokens[token.combatantId] ?? defaultTokenVision(visionRangeHints?.[token.combatantId]);
+      let cone: TokenVision = { ...(vision.tokens[token.combatantId] ?? defaultTorch), width: tokenCells };
       const preview = dragPreviewTokens?.[token.combatantId];
-      const moveDirection = preview ? directionFromMove(token, preview, imgAspect) : null;
+      const rawMove = preview ? directionFromMove(token, preview, imgAspect) : null;
+      const moveDirection = dragDirections[token.combatantId] ?? (rawMove === null ? null : quantizeDirection(rawMove));
       if (moveDirection !== null) cone = { ...cone, direction: moveDirection };
       if (rotatingCone?.id === token.combatantId) cone = { ...cone, direction: rotatingCone.direction };
       return [{ id: token.combatantId, name: combatant.name, origin: preview ?? { x: token.x, y: token.y }, vision: cone }];
     });
-  }, [visionActive, imgAspect, mapTokens, combatants, vision.tokens, visionRangeHints, dragPreviewTokens, rotatingCone]);
+  }, [visionActive, imgAspect, mapTokens, combatants, vision.tokens, defaultTorch, tokenCells, dragPreviewTokens, dragDirections, rotatingCone]);
+  const facingById = useMemo(() => {
+    const byId: Record<string, number> = {};
+    for (const cone of pjCones) if (cone.vision.angle < 360) byId[cone.id] = cone.vision.direction;
+    return byId;
+  }, [pjCones]);
   const playerVision = useMemo(
     () => (visionActive ? { explored: vision.explored, tokens: Object.fromEntries(pjCones.map((c) => [c.id, c.vision])) } : null),
     [visionActive, vision.explored, pjCones],
@@ -380,7 +428,12 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
   const selectedCone =
     visionActive && selectedTokenIds.size === 1 ? pjCones.find((c) => selectedTokenIds.has(c.id)) ?? null : null;
   const updateTokenVision = useCallback(
-    (id: string, next: TokenVision) => onVisionChange({ ...vision, tokens: { ...vision.tokens, [id]: next } }),
+    (id: string, next: TokenVision) => {
+      // La largeur suit la taille du jeton à l'affichage : inutile de l'enregistrer.
+      const { width: _width, ...stored } = next;
+      void _width;
+      onVisionChange({ ...vision, tokens: { ...vision.tokens, [id]: stored } });
+    },
     [vision, onVisionChange],
   );
   const forgetExplored = useCallback(() => {
@@ -772,8 +825,13 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
         for (const [id, to] of Object.entries(positions)) {
           const cone = pjCones.find((c) => c.id === id);
           const from = mapTokens.find((t) => t.combatantId === id);
-          const direction = cone && from ? directionFromMove(from, to, imgAspect) : null;
-          if (cone && direction !== null) tokens = { ...tokens, [id]: { ...cone.vision, direction } };
+          const rawMove = cone && from ? directionFromMove(from, to, imgAspect) : null;
+          const direction = dragDirectionsRef.current[id] ?? (rawMove === null ? null : quantizeDirection(rawMove));
+          if (cone && direction !== null) {
+            const { width: _width, ...stored } = cone.vision;
+            void _width;
+            tokens = { ...tokens, [id]: { ...stored, direction } };
+          }
         }
         if (tokens !== vision.tokens) onVisionChange({ ...vision, tokens });
       }
@@ -784,6 +842,8 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
     }
     channelRef.current?.postMessage(stateRef.current);
     onDragPreviewChangeRef.current?.(null);
+    dragDirectionsRef.current = {};
+    setDragDirections({});
     localCommitAtRef.current = Date.now();
     draggingRef.current = null;
     livePositionsRef.current = null;
@@ -809,6 +869,25 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
           x: Math.max(1, Math.min(99, px - offset.x)),
           y: Math.max(1, Math.min(99, py - offset.y)),
         });
+      }
+      // Le regard suit le dernier pas : à droite, le cône regarde à droite ; vers le haut, en haut…
+      const previous = livePositionsRef.current;
+      const aspect = rect.width > 0 ? rect.height / rect.width : 1;
+      let directionsChanged = false;
+      const directions = { ...dragDirectionsRef.current };
+      for (const [tokenId, position] of Object.entries(nextPositions)) {
+        const from = previous?.[tokenId];
+        const step = from ? directionFromMove(from, position, aspect) : null;
+        if (step === null) continue;
+        const facing = quantizeDirection(step);
+        if (directions[tokenId] !== facing) {
+          directions[tokenId] = facing;
+          directionsChanged = true;
+        }
+      }
+      if (directionsChanged) {
+        dragDirectionsRef.current = directions;
+        setDragDirections(directions);
       }
       livePositionsRef.current = nextPositions;
       setDragPreviewTokens(nextPositions);
@@ -871,6 +950,8 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
       return { turnKey, origins };
     });
     livePositionsRef.current = initialPositions;
+    dragDirectionsRef.current = {};
+    setDragDirections({});
     isDraggingTokenRef.current = true;
     setDragPreviewTokens(initialPositions);
     setIsDraggingToken(true);
@@ -1212,7 +1293,9 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                       isActive={isActive}
                       tokenSize={tokenSize}
                       isSelected={selectedTokenIds.has(token.combatantId)}
+                      facing={facingById[token.combatantId] ?? null}
                       onPointerDown={tokenPointerDown}
+                      onDoubleClick={onOpenCombatant}
                       setTokenEl={setTokenEl}
                     />
                     </div>
@@ -1228,6 +1311,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                   vision={selectedCone.vision}
                   metersPerCell={grid.metersPerCell}
                   peupleRange={visionRangeHints?.[selectedCone.id] ?? null}
+                  defaultVision={defaultTorch}
                   onChange={(next) => updateTokenVision(selectedCone.id, next)}
                 />
               </div>
@@ -1306,11 +1390,15 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                 </button>
                 <button
                   onClick={() => onVisionChange({ ...vision, enabled: !vision.enabled })}
-                  disabled={!fogEnabled}
-                  className={`p-1.5 rounded-lg border transition-colors ${vision.enabled && fogEnabled ? "bg-amber-500/25 border-amber-300/40 text-amber-200" : "bg-transparent border-white/10 text-white/60 hover:text-white"} ${!fogEnabled ? "opacity-40 cursor-not-allowed" : ""}`}
-                  title="Vision des PJ : cônes de vision et zones déjà vues"
+                  disabled={!fogEnabled || !grid.enabled}
+                  className={`p-1.5 rounded-lg border transition-colors ${visionActive ? "bg-amber-500/25 border-amber-300/40 text-amber-200" : "bg-transparent border-white/10 text-white/60 hover:text-white"} ${!fogEnabled || !grid.enabled ? "opacity-40 cursor-not-allowed" : ""}`}
+                  title={
+                    !grid.enabled
+                      ? "Torche des PJ : active d'abord le quadrillage"
+                      : "Torche des PJ : cônes de vision qui suivent le regard, zones déjà vues"
+                  }
                 >
-                  <Eye className="w-4 h-4" />
+                  <Flashlight className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => {
@@ -1590,7 +1678,8 @@ function areBattleMapPropsEqual(prev: BattleMapProps, next: BattleMapProps): boo
     prev.onGridChange === next.onGridChange &&
     prev.vision === next.vision &&
     prev.onVisionChange === next.onVisionChange &&
-    prev.visionRangeHints === next.visionRangeHints
+    prev.visionRangeHints === next.visionRangeHints &&
+    prev.onOpenCombatant === next.onOpenCombatant
   );
 }
 

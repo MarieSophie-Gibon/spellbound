@@ -288,6 +288,11 @@ export interface TokenVision {
   angle: number;
   /** Orientation, en degrés : 0 = vers la droite, 90 = vers le bas. */
   direction: number;
+  /**
+   * Largeur du faisceau au niveau du jeton, en cases (diamètre du jeton) : le cône
+   * part du bord du jeton plutôt que de son centre. Recalculée à l'affichage.
+   */
+  width?: number;
 }
 
 /**
@@ -302,14 +307,28 @@ export interface VisionState {
   exploredResetAt: number;
 }
 
-export const VISION_ANGLES = [60, 90, 120, 180, 360] as const;
+export const VISION_ANGLES = [30, 60, 90, 120, 180, 360] as const;
+export const VISION_RANGE_MIN = 0.5;
 export const VISION_RANGE_MAX = 60;
+export const VISION_WIDTH_MAX = 20;
+/** Torche par défaut : longueur du faisceau, en diamètres de jeton (depuis son centre). */
+export const TORCH_LENGTH_TOKENS = 2;
 export const MAX_EXPLORED_CELLS = 40_000;
 
 export const DEFAULT_VISION: VisionState = { enabled: false, tokens: {}, explored: [], exploredResetAt: 0 };
 
-export function defaultTokenVision(range: number | null | undefined): TokenVision {
-  return { range: range && range > 0 ? Math.min(VISION_RANGE_MAX, Math.round(range)) : 8, angle: 120, direction: -90 };
+/**
+ * Torche par défaut : le plus petit cône possible, proportionnel au jeton
+ * (`tokenCells` = diamètre du jeton en cases) en largeur comme en longueur.
+ */
+export function defaultTorchVision(tokenCells: number | null | undefined): TokenVision {
+  const size = tokenCells && Number.isFinite(tokenCells) && tokenCells > 0 ? tokenCells : 1;
+  const range = Math.round(size * TORCH_LENGTH_TOKENS * 2) / 2;
+  return {
+    range: Math.min(VISION_RANGE_MAX, Math.max(1, range)),
+    angle: VISION_ANGLES[0],
+    direction: -90,
+  };
 }
 
 const isCellKey = (v: unknown): v is string => typeof v === "string" && /^-?\d{1,5},-?\d{1,5}$/.test(v);
@@ -324,10 +343,13 @@ export function normalizeVision(raw: unknown): VisionState {
       const tv = t as Partial<Record<keyof TokenVision, unknown>>;
       const direction = clampNumber(tv.direction, -100_000, 100_000, -90);
       tokens[id] = {
-        range: clampNumber(tv.range, 0.5, VISION_RANGE_MAX, 8),
+        range: clampNumber(tv.range, VISION_RANGE_MIN, VISION_RANGE_MAX, 8),
         angle: clampNumber(tv.angle, 10, 360, 120),
         direction: ((((direction + 180) % 360) + 360) % 360) - 180,
       };
+      if (typeof tv.width === "number" && Number.isFinite(tv.width) && tv.width > 0) {
+        tokens[id].width = Math.min(VISION_WIDTH_MAX, tv.width);
+      }
     }
   }
   const explored = Array.isArray(v.explored) ? [...new Set(v.explored.filter(isCellKey))].slice(0, MAX_EXPLORED_CELLS) : [];
