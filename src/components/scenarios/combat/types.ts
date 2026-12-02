@@ -327,7 +327,7 @@ export const DEFAULT_GRID: BattleMapGrid = {
   snapTokens: true,
   metersPerCell: 1.5,
   diagonalRule: "one",
-  showMovesToPlayers: true,
+  showMovesToPlayers: false,
   autoFit: true,
 };
 
@@ -405,6 +405,8 @@ export interface VisionState {
 }
 
 export const VISION_ANGLES = [30, 60, 90, 120, 180, 360] as const;
+/** Ouverture par défaut de la torche, en degrés. */
+export const DEFAULT_TORCH_ANGLE = 30;
 export const VISION_RANGE_MIN = 0.5;
 export const VISION_RANGE_MAX = 60;
 export const VISION_WIDTH_MAX = 20;
@@ -423,7 +425,7 @@ export function defaultTorchVision(tokenCells: number | null | undefined): Token
   const range = Math.round(size * TORCH_LENGTH_TOKENS * 2) / 2;
   return {
     range: Math.min(VISION_RANGE_MAX, Math.max(1, range)),
-    angle: VISION_ANGLES[0],
+    angle: DEFAULT_TORCH_ANGLE,
     direction: -90,
   };
 }
@@ -441,7 +443,7 @@ export function normalizeVision(raw: unknown): VisionState {
       const direction = clampNumber(tv.direction, -100_000, 100_000, -90);
       tokens[id] = {
         range: clampNumber(tv.range, VISION_RANGE_MIN, VISION_RANGE_MAX, 8),
-        angle: clampNumber(tv.angle, 10, 360, 120),
+        angle: clampNumber(tv.angle, 10, 360, DEFAULT_TORCH_ANGLE),
         direction: ((((direction + 180) % 360) + 360) % 360) - 180,
       };
       if (typeof tv.width === "number" && Number.isFinite(tv.width) && tv.width > 0) {

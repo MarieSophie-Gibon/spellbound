@@ -390,13 +390,23 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
     for (const cone of pjCones) if (cone.vision.angle < 360) byId[cone.id] = cone.vision.direction;
     return byId;
   }, [pjCones]);
+  // Cases vues pendant un glissement : gardées localement (affichées et diffusées en direct),
+  // puis ajoutées à la mémoire des zones vues au lâcher du jeton.
+  const [dragExplored, setDragExplored] = useState<string[]>([]);
+  const dragLastOriginsRef = useRef<Record<string, MapPoint>>({});
+  const displayedExplored = useMemo(
+    () => (dragExplored.length ? [...vision.explored, ...dragExplored] : vision.explored),
+    [vision.explored, dragExplored],
+  );
   const playerVision = useMemo(
-    () => (visionActive ? { explored: vision.explored, tokens: Object.fromEntries(pjCones.map((c) => [c.id, c.vision])) } : null),
-    [visionActive, vision.explored, pjCones],
+    () => (visionActive ? { explored: displayedExplored, tokens: Object.fromEntries(pjCones.map((c) => [c.id, c.vision])) } : null),
+    [visionActive, displayedExplored, pjCones],
   );
   const visionGrid = visionActive ? grid : null;
   const selectedCone =
     visionActive && selectedTokenIds.size === 1 ? pjCones.find((c) => selectedTokenIds.has(c.id)) ?? null : null;
+  // Panneau de la torche : ne s'ouvre que depuis le bouton lampe de la barre d'outils.
+  const [isVisionPanelOpen, setIsVisionPanelOpen] = useState(false);
   const updateTokenVision = useCallback(
     (id: string, next: TokenVision) => {
       // La largeur suit la taille du jeton à l'affichage : inutile de l'enregistrer.
@@ -962,18 +972,62 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
       }
     }
 
-    if (visionActive && (pjCones.length || vision.explored.length)) {
-      drawVisionReveal(ctx, width, height, { grid, explored: vision.explored, cones: pjCones });
+    if (visionActive && (pjCones.length || displayedExplored.length)) {
+      drawVisionReveal(ctx, width, height, { grid, explored: displayedExplored, cones: pjCones });
     }
 
     ctx.globalCompositeOperation = "source-over";
-  }, [fogEnabled, fogPaths, visionActive, pjCones, vision.explored, grid]);
+  }, [fogEnabled, fogPaths, visionActive, pjCones, displayedExplored, grid]);
 
-  // Mémoire des zones vues : cases dans le champ des PJ une fois leurs jetons posés.
+  // Pendant un glissement : le trajet du jeton s'éclaire au fur et à mesure. Entre deux
+  // positions reçues, on échantillonne tous les demi-cases pour ne sauter aucune case.
   useEffect(() => {
-    if (!visionActive || !imgAspect || isDraggingToken || vision.explored.length >= MAX_EXPLORED_CELLS) return;
+    if (!isDraggingToken) {
+      dragLastOriginsRef.current = {};
+      return;
+    }
+    if (!visionActive || !imgAspect || !dragPreviewTokens) return;
+    const known = new Set(displayedExplored);
+    if (known.size >= MAX_EXPLORED_CELLS) return;
+    const added: string[] = [];
+    const lastOrigins = dragLastOriginsRef.current;
+    for (const cone of pjCones) {
+      if (!dragPreviewTokens[cone.id]) continue;
+      const token = mapTokens.find((t) => t.combatantId === cone.id);
+      const from = lastOrigins[cone.id] ?? (token ? { x: token.x, y: token.y } : cone.origin);
+      const to = cone.origin;
+      const distance = Math.hypot(to.x - from.x, (to.y - from.y) * imgAspect);
+      const steps = Math.min(200, Math.max(1, Math.ceil(distance / (grid.cellSize / 2))));
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        const point = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+        for (const key of visibleCellKeys(point, cone.vision, grid, imgAspect)) {
+          if (!known.has(key)) {
+            known.add(key);
+            added.push(key);
+          }
+        }
+      }
+      lastOrigins[cone.id] = to;
+    }
+    if (added.length) setDragExplored((current) => [...current, ...added].slice(0, MAX_EXPLORED_CELLS - vision.explored.length));
+  }, [isDraggingToken, visionActive, imgAspect, dragPreviewTokens, pjCones, mapTokens, grid, displayedExplored, vision.explored.length]);
+
+  // Mémoire des zones vues : cases dans le champ des PJ une fois leurs jetons posés,
+  // plus celles éclairées le long du trajet.
+  useEffect(() => {
+    if (!visionActive || !imgAspect || isDraggingToken) {
+      if (!visionActive && dragExplored.length) setDragExplored([]);
+      return;
+    }
     const known = new Set(vision.explored);
     const added: string[] = [];
+    for (const key of dragExplored) {
+      if (!known.has(key)) {
+        known.add(key);
+        added.push(key);
+      }
+    }
     for (const cone of pjCones) {
       for (const key of visibleCellKeys(cone.origin, cone.vision, grid, imgAspect)) {
         if (!known.has(key)) {
@@ -982,8 +1036,11 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
         }
       }
     }
-    if (added.length) onVisionChange({ ...vision, explored: [...vision.explored, ...added].slice(0, MAX_EXPLORED_CELLS) });
-  }, [visionActive, imgAspect, isDraggingToken, pjCones, grid, vision, onVisionChange]);
+    if (dragExplored.length) setDragExplored([]);
+    if (added.length && vision.explored.length < MAX_EXPLORED_CELLS) {
+      onVisionChange({ ...vision, explored: [...vision.explored, ...added].slice(0, MAX_EXPLORED_CELLS) });
+    }
+  }, [visionActive, imgAspect, isDraggingToken, pjCones, grid, vision, onVisionChange, dragExplored]);
 
   useEffect(() => {
     drawFog();
@@ -1315,19 +1372,6 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
               </div>
             </div>
 
-            {selectedCone && !isGridPanelOpen && (
-              <div className="absolute top-16 right-3 z-30 pointer-events-auto">
-                <VisionPanel
-                  name={selectedCone.name}
-                  vision={selectedCone.vision}
-                  metersPerCell={grid.metersPerCell}
-                  peupleRange={visionRangeHints?.[selectedCone.id] ?? null}
-                  defaultVision={defaultTorch}
-                  onChange={(next) => updateTokenVision(selectedCone.id, next)}
-                />
-              </div>
-            )}
-
             {calibration && (
               <div
                 className="absolute top-3 left-1/2 -translate-x-1/2 z-40 pointer-events-auto flex flex-wrap items-center justify-center gap-2 max-w-[calc(100%-1.5rem)] px-3 py-2 rounded-xl bg-[#1b1738]/95 backdrop-blur border border-amber-300/30 shadow-2xl text-[12px] text-white/80"
@@ -1434,18 +1478,45 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                 >
                   <Cloud className="w-4 h-4" />
                 </button>
-                <button
-                  onClick={() => onVisionChange({ ...vision, enabled: !vision.enabled })}
-                  disabled={!fogEnabled || !grid.enabled}
-                  className={`p-1.5 rounded-lg border transition-colors ${visionActive ? "bg-amber-500/25 border-amber-300/40 text-amber-200" : "bg-transparent border-white/10 text-white/60 hover:text-white"} ${!fogEnabled || !grid.enabled ? "opacity-40 cursor-not-allowed" : ""}`}
-                  title={
-                    !grid.enabled
-                      ? "Torche des PJ : active d'abord le quadrillage"
-                      : "Torche des PJ : cônes de vision qui suivent le regard, zones déjà vues"
-                  }
-                >
-                  <Flashlight className="w-4 h-4" />
-                </button>
+                <div className="relative flex">
+                  <button
+                    onClick={() => {
+                      if (!isVisionPanelOpen) setIsGridPanelOpen(false);
+                      setIsVisionPanelOpen((v) => !v);
+                    }}
+                    className={`p-1.5 rounded-lg border transition-colors ${visionActive ? "bg-amber-500/25 border-amber-300/40 text-amber-200" : isVisionPanelOpen ? "bg-white/10 border-white/20 text-white" : "bg-transparent border-white/10 text-white/60 hover:text-white"}`}
+                    title="Torche des PJ"
+                    aria-expanded={isVisionPanelOpen}
+                  >
+                    <Flashlight className="w-4 h-4" />
+                  </button>
+                  {isVisionPanelOpen && (
+                    <div className="absolute right-0 top-full mt-2 z-40">
+                      <VisionPanel
+                        enabled={vision.enabled}
+                        unavailableReason={
+                          !fogEnabled
+                            ? "Active d'abord le brouillard."
+                            : !grid.enabled
+                              ? "Active d'abord le quadrillage : portée et regard se mesurent en cases."
+                              : null
+                        }
+                        onEnabledChange={(enabled) => onVisionChange({ ...vision, enabled })}
+                        selected={
+                          selectedCone && {
+                            name: selectedCone.name,
+                            vision: selectedCone.vision,
+                            metersPerCell: grid.metersPerCell,
+                            peupleRange: visionRangeHints?.[selectedCone.id] ?? null,
+                            defaultVision: defaultTorch,
+                            onChange: (next) => updateTokenVision(selectedCone.id, next),
+                          }
+                        }
+                        onClose={() => setIsVisionPanelOpen(false)}
+                      />
+                    </div>
+                  )}
+                </div>
                 <button
                   onClick={() => {
                     if (!isFogEditMode) setIsPingMode(false);
@@ -1488,6 +1559,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                     // Un clic sur la grille éteinte l'active aussitôt : visible et calée sur l'image.
                     if (!grid.enabled) enableGrid();
                     setIsGridPanelOpen((v) => !v || !grid.enabled);
+                    setIsVisionPanelOpen(false);
                   }}
                   className={`p-1.5 rounded-lg backdrop-blur border transition-colors ${grid.enabled ? "bg-amber-500/25 border-amber-300/40 text-amber-200" : "bg-black/60 border-white/20 text-white/70 hover:text-white"}`}
                   title="Quadrillage"

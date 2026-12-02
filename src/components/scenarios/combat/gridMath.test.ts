@@ -115,8 +115,8 @@ describe("normalizeGrid", () => {
 
   it("accepte une valeur absente ou invalide", () => {
     expect(normalizeGrid(undefined).enabled).toBe(false);
-    expect(normalizeGrid(undefined).showMovesToPlayers).toBe(true);
-    expect(normalizeGrid({ showMovesToPlayers: false }).showMovesToPlayers).toBe(false);
+    expect(normalizeGrid(undefined).showMovesToPlayers).toBe(false);
+    expect(normalizeGrid({ showMovesToPlayers: true }).showMovesToPlayers).toBe(true);
     expect(normalizeGrid("n'importe quoi").cellSize).toBe(5);
   });
 });
