@@ -113,6 +113,15 @@ export function getTokenNameTagMetrics(tokenSize: number): TokenNameTagMetrics {
 }
 
 const FOG_STAMP_LIMIT = 20000;
+const FOG_BRUSH_MIN = 0.5;
+const FOG_BRUSH_MAX = 16;
+const FOG_BRUSH_PRESETS: Array<{ size: number; label: string }> = [
+  { size: 0.5, label: "XS" },
+  { size: 1.5, label: "S" },
+  { size: 4, label: "M" },
+  { size: 8, label: "L" },
+  { size: 16, label: "XL" },
+];
 /** Durée d'affichage des mesures de déplacement après le lâcher d'un jeton. */
 const MOVE_TRAILS_LINGER_MS = 3000;
 const FOG_PATH_LIMIT = 2500;
@@ -278,7 +287,8 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
     return ordered;
   }, []);
 
-  const [fogBrushSize, setFogBrushSize] = useState(6);
+  // Pinceau du brouillard : rayon en % du petit côté de l'image, le plus fin par défaut.
+  const [fogBrushSize, setFogBrushSize] = useState(FOG_BRUSH_MIN);
   const [fogPaths, setFogPaths] = useState<FogRevealPath[]>(() => fogRevealsToPaths(fogRevealsProp));
   const [isFogEditMode, setIsFogEditMode] = useState(false);
   const fogCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -1044,6 +1054,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
     const host = imgContainerRef.current;
     if (!host) return;
     const rect = host.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
     const x = ((clientX - rect.left) / rect.width) * 100;
     const y = ((clientY - rect.top) / rect.height) * 100;
     if (x < 0 || x > 100 || y < 0 || y > 100) return;
@@ -1051,13 +1062,23 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
     const last = lastFogPointRef.current;
     const currentPath = fogPathsRef.current.find((path) => path.id === strokeId);
     const activeRadius = currentPath?.r ?? fogBrushSize;
-    const minStep = Math.max(0.35, activeRadius * 0.22);
+    // Pas en pixels écran : un tampon tous les ~40 % du rayon, pour un trait continu
+    // même avec le plus petit pinceau.
+    const radiusPx = (activeRadius / 100) * Math.min(rect.width, rect.height);
+    const stepPx = Math.max(1, radiusPx * 0.4);
+    const points: Array<{ x: number; y: number }> = [];
     if (last && last.strokeId === strokeId) {
-      const dx = x - last.x;
-      const dy = y - last.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist < minStep) return;
+      const dxPx = ((x - last.x) / 100) * rect.width;
+      const dyPx = ((y - last.y) / 100) * rect.height;
+      const distPx = Math.hypot(dxPx, dyPx);
+      if (distPx < stepPx) return;
+      // Mouvement rapide : on comble l'écart pour ne pas laisser de trous.
+      const steps = Math.min(200, Math.floor(distPx / stepPx));
+      for (let i = 1; i < steps; i++) {
+        points.push({ x: last.x + ((x - last.x) * i) / steps, y: last.y + ((y - last.y) * i) / steps });
+      }
     }
+    points.push({ x, y });
 
     lastFogPointRef.current = { x, y, strokeId };
 
@@ -1067,10 +1088,26 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
 
       const updated = [...prev];
       const target = updated[index];
-      updated[index] = { ...target, points: [...target.points, { x, y }] };
+      updated[index] = { ...target, points: [...target.points, ...points] };
       return trimFogPaths(updated);
     });
   }, [fogBrushSize, trimFogPaths]);
+
+  // Aperçu du pinceau : cercle qui suit le pointeur sur la carte.
+  const fogBrushCursorRef = useRef<HTMLDivElement>(null);
+  const moveFogBrushCursor = useCallback((clientX: number, clientY: number) => {
+    const cursor = fogBrushCursorRef.current;
+    const host = imgContainerRef.current;
+    if (!cursor || !host) return;
+    const rect = host.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    cursor.style.left = `${((clientX - rect.left) / rect.width) * 100}%`;
+    cursor.style.top = `${((clientY - rect.top) / rect.height) * 100}%`;
+    cursor.style.display = "block";
+  }, []);
+  const hideFogBrushCursor = useCallback(() => {
+    if (fogBrushCursorRef.current) fogBrushCursorRef.current.style.display = "none";
+  }, []);
 
   const undoLastFogStroke = useCallback(() => {
     const current = fogPathsRef.current;
@@ -1130,11 +1167,12 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
   }, [isFogEditMode, fogEnabled, fogBrushSize, trimFogPaths]);
 
   const onFogPointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    moveFogBrushCursor(e.clientX, e.clientY);
     if (!isFogPaintingRef.current) return;
     e.preventDefault();
     e.stopPropagation();
     addFogRevealAt(e.clientX, e.clientY);
-  }, [addFogRevealAt]);
+  }, [addFogRevealAt, moveFogBrushCursor]);
 
   const onFogPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isFogPaintingRef.current) return;
@@ -1260,12 +1298,25 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                 <canvas
                   ref={fogCanvasRef}
                   className="absolute inset-0 z-25"
-                  style={{ pointerEvents: isFogEditMode && fogEnabled && !isPingMode ? "auto" : "none", opacity: 0.5 }}
+                  style={{ pointerEvents: isFogEditMode && fogEnabled && !isPingMode ? "auto" : "none", opacity: 0.5, cursor: isFogEditMode ? "none" : undefined }}
                   onPointerDown={onFogPointerDown}
                   onPointerMove={onFogPointerMove}
                   onPointerUp={onFogPointerUp}
                   onPointerCancel={onFogPointerUp}
+                  onPointerLeave={hideFogBrushCursor}
                 />
+                {isFogEditMode && fogEnabled && !isPingMode && imgLocalRect && (
+                  <div
+                    ref={fogBrushCursorRef}
+                    className="absolute z-26 rounded-full border border-cyan-200 bg-cyan-200/15 pointer-events-none shadow-[0_0_0_1px_rgba(0,0,0,0.6)]"
+                    style={{
+                      display: "none",
+                      width: Math.max(2, (fogBrushSize / 100) * Math.min(imgLocalRect.width, imgLocalRect.height) * 2),
+                      height: Math.max(2, (fogBrushSize / 100) * Math.min(imgLocalRect.width, imgLocalRect.height) * 2),
+                      transform: "translate(-50%, -50%)",
+                    }}
+                  />
+                )}
                 {mapPing && (
                   <div
                     key={mapPing.id}
@@ -1363,6 +1414,41 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
               {fogActionNotice && (
                 <div className="absolute -top-10 right-0 px-2 py-1 rounded-md bg-black/80 border border-white/20 text-[10px] uppercase tracking-wide text-white/80 whitespace-nowrap">
                   {fogActionNotice}
+                </div>
+              )}
+              {isFogEditMode && fogEnabled && (
+                <div
+                  className="absolute top-full mt-2 left-0 w-56 rounded-xl bg-[#1b1738]/95 backdrop-blur border border-white/15 shadow-2xl p-3 space-y-2"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onWheel={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-white/40">
+                    <span className="flex items-center gap-1.5"><Brush className="w-3 h-3 text-cyan-200" /> Pinceau</span>
+                    <span className="font-mono normal-case tracking-normal text-white/60">{fogBrushSize.toLocaleString("fr-FR")}</span>
+                  </div>
+                  <div className="grid grid-cols-5 p-0.5 rounded-lg bg-black/40 border border-white/10">
+                    {FOG_BRUSH_PRESETS.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setFogBrushSize(preset.size)}
+                        className={`px-1 py-1 rounded-md text-[11px] transition-colors ${fogBrushSize === preset.size ? "bg-white/15 text-white" : "text-white/45 hover:text-white/80"}`}
+                        title={`Taille ${preset.size.toLocaleString("fr-FR")}`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="range"
+                    min={FOG_BRUSH_MIN}
+                    max={FOG_BRUSH_MAX}
+                    step={0.5}
+                    value={fogBrushSize}
+                    onChange={(e) => setFogBrushSize(Number(e.target.value))}
+                    className="w-full accent-cyan-300 cursor-pointer"
+                    title="Taille du pinceau de brouillard"
+                  />
                 </div>
               )}
               <div className="flex items-center gap-1 rounded-xl bg-black/60 backdrop-blur border border-white/15 p-1">
@@ -1615,21 +1701,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
               <input type="range" min={12} max={72} step={2} value={tokenSize} onChange={(e) => setTokenSize(Number(e.target.value))} className="w-20 accent-white/60 cursor-pointer" title="Taille des jetons" />
               <span className="text-[9px] text-white/30 w-6 text-right">{tokenSize}</span>
             </div>
-            <div className="shrink-0 flex items-center gap-2 pl-2">
-              <span className="text-[9px] uppercase tracking-widest text-white/30 font-semibold">Fog</span>
-              <input
-                type="range"
-                min={2}
-                max={16}
-                step={1}
-                value={fogBrushSize}
-                onChange={(e) => setFogBrushSize(Number(e.target.value))}
-                className="w-20 accent-amber-300/80 cursor-pointer"
-                title="Taille du pinceau de brouillard"
-                disabled={!fogEnabled}
-              />
-              <span className="text-[9px] text-white/30 w-6 text-right">{fogBrushSize}</span>
-            </div>
+
           </>
         )}
       </div>
