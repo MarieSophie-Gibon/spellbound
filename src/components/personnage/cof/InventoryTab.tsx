@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState, useEffect } from "react";
-import { Coins, Package, Shield, Sword, Target, Backpack, Loader2, Plus, Pencil, Trash2, X, Save } from "lucide-react";
+import { Coins, Gift, Package, Shield, Sword, Target, Backpack, Loader2, Plus, Pencil, Trash2, X, Save } from "lucide-react";
 import { createPortal } from "react-dom";
 import { DeleteConfirmModal } from "@/components/compendium/cof/DeleteConfirmModal";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -9,6 +9,8 @@ import { CompendiumItemSelect, CUSTOM_ITEM_VALUE } from "@/components/personnage
 import EquipementWizard from "@/components/compendium/cof/equipement/MagicalItemWizard";
 import type { EquipementType } from "@/components/compendium/cof/equipement/MagicalItemWizard";
 import { useInventory, type ItemType } from "@/hooks/systems/cof/personnage/useInventory";
+import { PurseQuickActions } from "@/components/personnage/cof/PurseQuickActions";
+import { TransferItemDialog } from "@/components/personnage/cof/TransferItemDialog";
 
 interface InventoryTabProps {
   pjId: string;
@@ -24,7 +26,8 @@ export default function InventoryTab({
   pjId, pnjId, profilId, pjStats, onUpdateStats, readOnly = false, onInventoryChange,
 }: InventoryTabProps) {
   const {
-    isLoading, weaponsAndArmor, genericItems, pa, po, pc, updateBourse, toggleEquip, saveItem, deleteItem, fetchCompendiumItems
+    isLoading, weaponsAndArmor, genericItems, pa, po, pc, updateBourse, toggleEquip, saveItem, deleteItem, fetchCompendiumItems,
+    fetchTransferTargets, transferItem,
   } = useInventory({ pjId, pnjId, profilId, pjStats, onUpdateStats, onInventoryChange });
 
   // Modale CRUD
@@ -32,6 +35,7 @@ export default function InventoryTab({
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [itemToDelete, setItemToDelete] = useState<any | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [itemToGive, setItemToGive] = useState<any | null>(null);
 
   // Compendium
   const [compendiumItems, setCompendiumItems] = useState<any[]>([]);
@@ -119,7 +123,8 @@ export default function InventoryTab({
   return (
     <div className="space-y-4 animate-in fade-in duration-200 relative">
       {/* BOURSE */}
-      <div className="bg-[#1E1941]/40 border border-[#E3CCCD]/20 rounded-lg p-4 shadow-inner flex items-center justify-between">
+      <div className="bg-[#1E1941]/40 border border-[#E3CCCD]/20 rounded-lg p-4 shadow-inner space-y-3">
+       <div className="flex items-center justify-between">
         <p className="text-[10px] uppercase tracking-[0.2em] text-yellow-400/70 flex items-center gap-1.5">
           <Coins className="w-3.5 h-3.5" /> Bourse
         </p>
@@ -137,6 +142,12 @@ export default function InventoryTab({
             <input type="number" disabled={readOnly} value={pc} onChange={(e) => updateBourse(pa, po, parseInt(e.target.value) || 0)} className="w-10 bg-transparent text-orange-100 font-mono text-sm text-right outline-none disabled:opacity-50" />
           </div>
         </div>
+       </div>
+        {!readOnly && (
+          <div className="flex justify-end">
+            <PurseQuickActions purse={{ po, pa, pc }} onChange={(next) => updateBourse(next.pa, next.po, next.pc)} />
+          </div>
+        )}
       </div>
 
       {/* ARMES & ARMURES */}
@@ -168,6 +179,7 @@ export default function InventoryTab({
                 </div>
                 {!item.is_from_profile && !readOnly && (
                   <div className="flex items-center gap-1 shrink-0">
+                    <button onClick={() => setItemToGive(item)} title="Donner à un autre personnage" className="p-1.5 text-white/30 hover:text-[#E3CCCD] transition-colors"><Gift className="w-3.5 h-3.5" /></button>
                     <button onClick={() => handleOpenModal(item)} className="p-1.5 text-white/30 hover:text-white transition-colors"><Pencil className="w-3.5 h-3.5" /></button>
                     <button onClick={() => setItemToDelete(item)} className="p-1.5 text-white/30 hover:text-red-400 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
                   </div>
@@ -208,6 +220,7 @@ export default function InventoryTab({
                 </div>
                 {!item.is_from_profile && !readOnly && (
                   <div className="flex flex-col gap-1 shrink-0">
+                    <button onClick={() => setItemToGive(item)} title="Donner à un autre personnage" className="text-white/20 hover:text-[#E3CCCD] transition-colors mb-2"><Gift className="w-3 h-3" /></button>
                     <button onClick={() => handleOpenModal(item)} className="text-white/20 hover:text-white transition-colors mb-2"><Pencil className="w-3 h-3" /></button>
                     <button onClick={() => setItemToDelete(item)} className="text-white/20 hover:text-red-400 transition-colors"><Trash2 className="w-3 h-3" /></button>
                   </div>
@@ -310,6 +323,15 @@ export default function InventoryTab({
           <EquipementWizard selectedType={wizardType} onClose={() => setWizardType(null)} onSuccess={handleWizardCreated} />
         </div>,
         document.body
+      )}
+
+      {itemToGive && !readOnly && (
+        <TransferItemDialog
+          item={itemToGive}
+          loadTargets={fetchTransferTargets}
+          onTransfer={(target, qte) => transferItem(itemToGive, target, qte)}
+          onClose={() => setItemToGive(null)}
+        />
       )}
 
       {itemToDelete && !readOnly && (

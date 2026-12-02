@@ -4,6 +4,14 @@ import { supabase } from "@/lib/supabase";
 
 export type ItemType = "arme_contact" | "arme_distance" | "armure" | "equipement";
 
+/** Destinataire possible d'un objet : un autre PJ, ou un PNJ rencontré. */
+export interface TransferTarget {
+  kind: "pj" | "pnj";
+  id: string;
+  name: string;
+  image_url: string | null;
+}
+
 export interface UseInventoryOptions {
   pjId: string;
   pnjId?: string | null;
@@ -184,6 +192,34 @@ export function useInventory({
     onInventoryChange?.();
   };
 
+  // --- DONNER UN OBJET À UN AUTRE PJ / PNJ ---
+  // Passe par des fonctions SQL : un joueur n'a pas le droit d'écrire dans
+  // l'inventaire d'un PNJ, et le retrait + l'ajout doivent réussir ensemble.
+  const fromKind = isPnj ? "pnj" : "pj";
+
+  const fetchTransferTargets = useCallback(async (): Promise<TransferTarget[]> => {
+    const { data, error } = await supabase.rpc("inventory_transfer_targets", {
+      p_from_kind: fromKind,
+      p_from_id: ownerId,
+    });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as TransferTarget[];
+  }, [fromKind, ownerId]);
+
+  const transferItem = async (item: any, target: TransferTarget, qte: number) => {
+    const { error } = await supabase.rpc("transfer_inventory_item", {
+      p_from_kind: fromKind,
+      p_from_id: ownerId,
+      p_item_id: String(item.id),
+      p_qte: qte,
+      p_to_kind: target.kind,
+      p_to_id: target.id,
+    });
+    if (error) throw new Error(error.message);
+    await fetchItems();
+    onInventoryChange?.();
+  };
+
   // --- CHARGER LES OBJETS DU COMPENDIUM SELON LE TYPE ---
   const fetchCompendiumItems = async (itemType: ItemType) => {
     const tableMap: Record<ItemType, string> = {
@@ -216,6 +252,8 @@ export function useInventory({
     saveItem,
     deleteItem,
     fetchCompendiumItems,
+    fetchTransferTargets,
+    transferItem,
     refetchItems: fetchItems,
   };
 }
