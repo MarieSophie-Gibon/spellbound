@@ -5,6 +5,7 @@ import type { Campaign } from "@/hooks/campaign/useCampaigns";
 import { useCampaignProgress, useCreateCampaignInvitation, useRevealedPnjs } from "@/hooks/campaign/useCampaigns";
 import { useCampaignHomeData } from "@/hooks/campaign/useCampaignHomeData";
 import { PJList } from "@/components/campaign/PJList";
+import { AlbumNavButton } from "@/components/campaign/album/AlbumNavButton";
 import { useAuthStore } from "@/stores/useAuthStore";
 
 interface CampaignHomeMobileProps {
@@ -149,6 +150,8 @@ export function CampaignHomeMobile({ campaign }: CampaignHomeMobileProps) {
           )}
         </div>
       </section>
+
+      <AlbumNavButton campaignId={campaign.id} />
 
       {(revealedPnjs?.length ?? 0) > 0 && (
         <section className="rounded-2xl border border-violet-300/20 bg-[#1E1941]/55 backdrop-blur-lg p-4">
