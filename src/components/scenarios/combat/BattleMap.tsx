@@ -83,6 +83,8 @@ const FOG_BRUSH_PRESETS: Array<{ size: number; label: string }> = [
   { size: 8, label: "L" },
   { size: 16, label: "XL" },
 ];
+/** En deçà de ce déplacement du pointeur (px), un appui est un clic, pas un glissement. */
+const CLICK_TOLERANCE_PX = 4;
 /** Durée d'affichage des mesures de déplacement après le lâcher d'un jeton. */
 const MOVE_TRAILS_LINGER_MS = 3000;
 const FOG_PATH_LIMIT = 2500;
@@ -131,7 +133,7 @@ const MapTokenMarker = memo(function MapTokenMarker({
         <div className="absolute rounded-full border-2 border-amber-400 animate-ping pointer-events-none opacity-75" style={{ inset: -6, width: tokenSize + 12, height: tokenSize + 12 }} />
       )}
       <div
-        className={`relative rounded-full border-2 overflow-hidden ${tokenRingClass(combatant.type)} ${isSelected ? "ring-2 ring-cyan-300 ring-offset-2 ring-offset-black/40" : ""}`}
+        className={`relative rounded-full border-2 overflow-hidden ${tokenRingClass(combatant.type, combatant.isDouble)} ${isSelected ? "ring-2 ring-cyan-300 ring-offset-2 ring-offset-black/40" : ""}`}
         style={{ width: tokenSize, height: tokenSize, cursor: "grab" }}
       >
         <img
@@ -405,6 +407,17 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
   const visionGrid = visionActive ? grid : null;
   const selectedCone =
     visionActive && selectedTokenIds.size === 1 ? pjCones.find((c) => selectedTokenIds.has(c.id)) ?? null : null;
+  // Échap désélectionne tous les jetons (sauf pendant la saisie dans un champ).
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      setSelectedTokenIds((current) => (current.size ? new Set() : current));
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   // Panneau de la torche : ne s'ouvre que depuis le bouton lampe de la barre d'outils.
   const [isVisionPanelOpen, setIsVisionPanelOpen] = useState(false);
   const updateTokenVision = useCallback(
@@ -694,8 +707,12 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
       });
     };
 
-    const onUp = () => {
+    const onUp = (ev: PointerEvent) => {
       if (pendingPanRef.current) { setPan(pendingPanRef.current); pendingPanRef.current = null; }
+      // Un simple clic sur la carte (sans la déplacer) désélectionne les jetons.
+      if (Math.hypot(ev.clientX - startMouse.x, ev.clientY - startMouse.y) < CLICK_TOLERANCE_PX) {
+        setSelectedTokenIds((current) => (current.size ? new Set() : current));
+      }
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerup", onUp);
       document.removeEventListener("pointercancel", onUp);
@@ -918,7 +935,24 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
       initialPositions[selectedToken.combatantId] = { x: selectedToken.x, y: selectedToken.y };
     }
     setSelectedTokenIds(new Set(selectedIds));
-    draggingRef.current = { tokenIds: tokensToDrag.map((item) => item.combatantId), primaryId: token.combatantId, offsets };
+    // Clic sans déplacement sur un jeton d'un groupe sélectionné : on ne garde que lui.
+    if (selectedIds.length > 1) {
+      const start = { x: e.clientX, y: e.clientY };
+      let moved = false;
+      const onMove = (ev: PointerEvent) => {
+        if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) >= CLICK_TOLERANCE_PX) moved = true;
+      };
+      const onUp = () => {
+        if (!moved) setSelectedTokenIds(new Set([token.combatantId]));
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointercancel", onUp);
+      };
+      document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerup", onUp);
+      document.addEventListener("pointercancel", onUp);
+    }
+    draggingRef.current ={ tokenIds: tokensToDrag.map((item) => item.combatantId), primaryId: token.combatantId, offsets };
     // Hors combat (aucun combattant actif), le décompte part du début de chaque glissement.
     const turnKey = activeCombatantId ?? null;
     setTurnMoves((prev) => {
@@ -1703,7 +1737,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                   : imageUrl ? "cursor-grab active:cursor-grabbing" : "opacity-40 cursor-not-allowed"
               }`}
             >
-              <div data-drag-token className={`relative w-9 h-9 rounded-full border-2 overflow-hidden transition-transform group-hover/tt:scale-110 ${tokenRingClass(combatant.type)} ${isPlaced ? "opacity-60" : ""}`}>
+              <div data-drag-token className={`relative w-9 h-9 rounded-full border-2 overflow-hidden transition-transform group-hover/tt:scale-110 ${tokenRingClass(combatant.type, combatant.isDouble)} ${isPlaced ? "opacity-60" : ""}`}>
                 <img
                   src={combatant.imageUrl || "/default-avatar.png"}
                   alt={combatant.name}

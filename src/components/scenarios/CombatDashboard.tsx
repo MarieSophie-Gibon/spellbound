@@ -1438,6 +1438,7 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
         pv: source.pvMax,
         conditions: [],
         hidden: false,
+        isDouble: true,
       };
       return [...next, copy];
     });

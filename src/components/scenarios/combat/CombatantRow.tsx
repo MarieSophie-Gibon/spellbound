@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, Eye, EyeOff, X } from "lucide-react";
-import { CONDITION_OPTIONS, FANION_BG, readTokenFaceFromCombatant } from "./types";
+import { CONDITION_OPTIONS, FANION_BG, FANION_BG_DOUBLE, readTokenFaceFromCombatant } from "./types";
 import type { Combatant, ConditionKey } from "./types";
 
 interface CombatantRowProps {
@@ -16,7 +16,7 @@ interface CombatantRowProps {
 }
 
 export function CombatantRow({ combatant, isActive, isSelected, canMoveUp, canMoveDown, onSelect, onRemove, onMoveUp, onMoveDown, onToggleHidden }: CombatantRowProps) {
-  const fanionBg = FANION_BG[combatant.type];
+  const fanionBg = combatant.isDouble ? FANION_BG_DOUBLE : FANION_BG[combatant.type];
   const instanceMatch = combatant.name.match(/^(.*?) #(\d+)$/);
   const displayName = instanceMatch ? instanceMatch[1] : combatant.name;
   const instanceNum = instanceMatch ? instanceMatch[2] : null;

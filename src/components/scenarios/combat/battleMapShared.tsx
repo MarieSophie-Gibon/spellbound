@@ -4,7 +4,9 @@
 import type { BattleMapGrid, Combatant, EncounterEntry, FogRevealStamp, MapToken, TokenVision } from "./types";
 
 // eslint-disable-next-line react-refresh/only-export-components
-export function tokenRingClass(type: string) {
+export function tokenRingClass(type: string, isDouble = false) {
+  // Double d'un PJ (doppelgänger) : orange, pour ne pas le confondre avec l'original.
+  if (isDouble) return "border-orange-400 shadow-[0_0_8px_rgba(251,146,60,0.6)]";
   if (type === "pj") return "border-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.6)]";
   if (type === "familier") return "border-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]";
   if (type === "monster") return "border-red-400 shadow-[0_0_8px_rgba(248,113,113,0.6)]";

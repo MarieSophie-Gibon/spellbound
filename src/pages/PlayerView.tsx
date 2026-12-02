@@ -311,7 +311,7 @@ export function PlayerView() {
                           <div className="absolute rounded-full border-2 border-amber-400 animate-ping opacity-75" style={{ inset: -6, width: sz + 12, height: sz + 12 }} />
                         )}
                         <div
-                          className={`relative rounded-full border-2 overflow-hidden ${tokenRingClass(combatant.type)}`}
+                          className={`relative rounded-full border-2 overflow-hidden ${tokenRingClass(combatant.type, combatant.isDouble)}`}
                           style={{ width: sz, height: sz }}
                         >
                           <img
