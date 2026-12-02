@@ -6,6 +6,7 @@ import { useCampaignProgress, useCreateCampaignInvitation, useRevealedPnjs } fro
 import { useCampaignHomeData } from "@/hooks/campaign/useCampaignHomeData";
 import { PJList } from "@/components/campaign/PJList";
 import { AlbumNavButton } from "@/components/campaign/album/AlbumNavButton";
+import { BattlemapsNavButton } from "@/components/campaign/battlemaps/BattlemapsNavButton";
 import { useAuthStore } from "@/stores/useAuthStore";
 
 interface CampaignHomeMobileProps {
@@ -152,6 +153,7 @@ export function CampaignHomeMobile({ campaign }: CampaignHomeMobileProps) {
       </section>
 
       <AlbumNavButton campaignId={campaign.id} />
+      {isMJ && <BattlemapsNavButton campaignId={campaign.id} />}
 
       {(revealedPnjs?.length ?? 0) > 0 && (
         <section className="rounded-2xl border border-violet-300/20 bg-[#1E1941]/55 backdrop-blur-lg p-4">

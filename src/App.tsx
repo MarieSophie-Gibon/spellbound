@@ -26,6 +26,7 @@ const Compendium = lazy(() => import("@/pages/Compendium").then((m) => ({ defaul
 const CampaignHome = lazy(() => import("@/pages/Campaign").then((m) => ({ default: m.CampaignHome })));
 const Personnages = lazy(() => import("@/pages/Personnages").then((m) => ({ default: m.Personnages })));
 const Album = lazy(() => import("@/pages/Album").then((m) => ({ default: m.Album })));
+const Battlemaps = lazy(() => import("@/pages/Battlemaps").then((m) => ({ default: m.Battlemaps })));
 const Combat = lazy(() => import("@/pages/Combat").then((m) => ({ default: m.Combat })));
 const Scenarios = lazy(() => import("@/pages/Scenarios").then((m) => ({ default: m.Scenarios })));
 const PlayerView = lazy(() => import("@/pages/PlayerView").then((m) => ({ default: m.PlayerView })));
@@ -147,6 +148,7 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
   const isCombatRoute = location.pathname.startsWith("/campaign/combat");
   // L'album n'a pas d'onglet : la barre latérale se compacte comme sur les autres pages.
   const isAlbumRoute = location.pathname.startsWith("/campaign/album");
+  const isBattlemapsRoute = location.pathname.startsWith("/campaign/battlemaps");
   const canManageActiveCampaign =
     !!activeCampaign &&
     (
@@ -221,7 +223,7 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
             activeTab={getActiveTab()}
             onTabChange={handleTabChange}
             tabs={getTabs()}
-            forceCollapsed={isCombatRoute || isAlbumRoute}
+            forceCollapsed={isCombatRoute || isAlbumRoute || isBattlemapsRoute}
           />
         )}
 
@@ -388,6 +390,19 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
                     />
                   ) : (
                     <Navigate to="/" />
+                  )
+                }
+              />
+              {/* BATTLEMAPS — bibliothèque du MJ, ouverte depuis le dashboard de campagne */}
+              <Route
+                path="/campaign/battlemaps"
+                element={
+                  !activeCampaign ? <Navigate to="/" /> :
+                  !canManageActiveCampaign ? <Navigate to="/campaign" /> : (
+                    <Battlemaps
+                      campaignId={activeCampaign.id}
+                      onBack={() => navigate("/campaign")}
+                    />
                   )
                 }
               />
