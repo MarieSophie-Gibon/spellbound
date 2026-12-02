@@ -24,7 +24,9 @@ import {
   DEFAULT_VISION,
   normalizeVision,
   mergeVision,
+  applyStatOverrides,
 } from "./combat/types";
+import { ExpandedCardOverlay } from "./combat/ExpandedCardOverlay";
 import { parseVisionMeters } from "./combat/visionMath";
 import { CombatTabButton } from "./combat/CombatTabButton";
 import { CombatantRow } from "./combat/CombatantRow";
@@ -131,6 +133,8 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
   const [activeCombatantId, setActiveCombatantId] = useState<string | null>(null);
   const [round, setRound] = useState(1);
   const [selectedCombatantId, setSelectedCombatantId] = useState<string | null>(null);
+  const [isCardExpanded, setIsCardExpanded] = useState(false);
+  const openCombatantCard = useCallback((id: string) => setSelectedCombatantId(id), []);
 
   const [battlemapUrl, setBattlemapUrl] = useState<string | null>(null);
   const [mapTokens, setMapTokens] = useState<MapToken[]>([]);
@@ -172,11 +176,13 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
   const [manualOrder, setManualOrder] = useState<string[] | null>(null);
   const currentOrderRef = useRef<string[]>([]);
 
+  // Combattants tels qu'affichés : retouches de stats faites sur la battlemap appliquées.
+  const effectiveCombatants = useMemo(() => combatants.map(applyStatOverrides), [combatants]);
   const orderedCombatants = useMemo(() => {
-    const result = sortCombatants(combatants, manualOrder);
+    const result = sortCombatants(effectiveCombatants, manualOrder);
     currentOrderRef.current = result.map((c) => c.id);
     return result;
-  }, [combatants, manualOrder]);
+  }, [effectiveCombatants, manualOrder]);
   const selectedCombatant = useMemo(
     () => orderedCombatants.find((c) => c.id === selectedCombatantId) ?? null,
     [orderedCombatants, selectedCombatantId]
@@ -1322,21 +1328,26 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
         rows.forEach((pj, i) => {
           const pvMax = toNumber(pj.stats?.pv_max ?? pj.stats?.pv, 10);
           const voies = voiesPerPJ[i];
-          const existingIdx = result.findIndex(
-            (c) => c.type === "pj" && c.entityId === pj.id
-          );
-          if (existingIdx >= 0) {
-            result[existingIdx] = {
-              ...result[existingIdx],
-              name: pj.name,
-              imageUrl: pj.image_url ?? result[existingIdx].imageUrl,
+          // Un PJ peut être présent plusieurs fois (doppelgänger) : tous ses exemplaires
+          // sont mis à jour, en gardant leur numéro.
+          let found = false;
+          for (let idx = 0; idx < result.length; idx++) {
+            const existing = result[idx];
+            if (existing.type !== "pj" || existing.entityId !== pj.id) continue;
+            found = true;
+            const instanceSuffix = existing.name.match(/ #\d+$/)?.[0] ?? "";
+            result[idx] = {
+              ...existing,
+              name: `${pj.name}${instanceSuffix}`,
+              imageUrl: pj.image_url ?? existing.imageUrl,
               pvMax,
               defense: toNumber(pj.stats?.defense, 0),
               pjStats: buildPJStats(pj),
               voies,
               ...getTokenFaceFromStats(pj.stats),
             };
-          } else {
+          }
+          if (!found) {
             result.push({
               id: makeCombatantId(),
               entityId: pj.id,
@@ -1417,11 +1428,41 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
 
   const removeCombatant = (id: string) => {
     setCombatants((prev) => prev.filter((c) => c.id !== id));
-    if (selectedCombatantId === id) setSelectedCombatantId(null);
+    if (selectedCombatantId === id) {
+      setSelectedCombatantId(null);
+      setIsCardExpanded(false);
+    }
     if (activeCombatantId === id) {
       const remaining = orderedCombatants.filter((c) => c.id !== id);
       setActiveCombatantId(remaining[0]?.id ?? null);
     }
+  };
+
+  // Invoque un double d'un combattant (PJ copié par un doppelgänger…) : nouvel exemplaire
+  // numéroté comme les monstres (« Aria #1 », « Aria #2 »), à placer sur la carte.
+  const duplicateCombatant = (id: string) => {
+    setCombatants((prev) => {
+      const source = prev.find((c) => c.id === id);
+      if (!source) return prev;
+      const baseName = source.name.replace(/ #\d+$/, "");
+      const isSibling = (c: Combatant) =>
+        c.type === source.type && (source.entityId ? c.entityId === source.entityId : c.name.replace(/ #\d+$/, "") === baseName);
+      const numbers = prev.filter(isSibling).map((c) => Number(c.name.match(/ #(\d+)$/)?.[1])).filter((n) => n > 0);
+      let next = prev;
+      if (numbers.length === 0) {
+        next = prev.map((c) => (isSibling(c) && !/ #\d+$/.test(c.name) ? { ...c, name: `${baseName} #1` } : c));
+        numbers.push(1);
+      }
+      const copy: Combatant = {
+        ...source,
+        id: makeCombatantId(),
+        name: `${baseName} #${Math.max(...numbers) + 1}`,
+        pv: source.pvMax,
+        conditions: [],
+        hidden: false,
+      };
+      return [...next, copy];
+    });
   };
 
   const nextTurn = () => {
@@ -1634,6 +1675,7 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
             remoteDragPreview={remoteDragPreview}
             onPing={handleLocalPing}
             remotePing={remotePing}
+            onOpenCombatant={openCombatantCard}
           />
         ) : (
           <div className="h-full w-full rounded-xl border border-white/12 bg-black/20 flex items-center justify-center">
@@ -1663,47 +1705,69 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
         </div>
       )}
 
-      {/* Carte de détail */}
-      {selectedCombatant && selectedCardPosition && (
-        <div
-          ref={cardRef}
-          className="fixed z-50 pointer-events-auto"
-          style={{ left: selectedCardPosition.x, top: selectedCardPosition.y }}
-        >
+      {/* Carte de détail : flottante, ou en grand format */}
+      {selectedCombatant && (() => {
+        const card = (
+          <CombatantCard
+            key={selectedCombatant.id}
+            combatant={selectedCombatant}
+            onClose={() => { setSelectedCombatantId(null); setIsCardExpanded(false); }}
+            onUpdatePv={(newPv) =>
+              setCombatants((prev) =>
+                prev.map((c) => c.id === selectedCombatant.id ? { ...c, pv: newPv } : c)
+              )
+            }
+            onToggleCondition={(cond) =>
+              setCombatants((prev) =>
+                prev.map((c) => {
+                  if (c.id !== selectedCombatant.id) return c;
+                  const has = c.conditions.includes(cond);
+                  return { ...c, conditions: has ? c.conditions.filter((x) => x !== cond) : [...c.conditions, cond] };
+                })
+              )
+            }
+            onSummonFamilier={(f) => {
+              void buildFamilierCombatant(f).then((newEntry) => {
+                setCombatants((prev) => [...prev, newEntry]);
+              });
+            }}
+            onUpdateStatOverrides={(statOverrides) =>
+              setCombatants((prev) =>
+                prev.map((c) => {
+                  if (c.id !== selectedCombatant.id) return c;
+                  if (statOverrides) return { ...c, statOverrides };
+                  const { statOverrides: _removed, ...rest } = c;
+                  void _removed;
+                  return rest;
+                })
+              )
+            }
+            isExpanded={isCardExpanded}
+            onToggleExpanded={() => setIsCardExpanded((v) => !v)}
+            onDuplicate={selectedCombatant.type === "pj" ? () => duplicateCombatant(selectedCombatant.id) : undefined}
+          />
+        );
+        if (isCardExpanded) {
+          return <ExpandedCardOverlay onClose={() => setIsCardExpanded(false)}>{card}</ExpandedCardOverlay>;
+        }
+        if (!selectedCardPosition) return null;
+        return (
           <div
-            onPointerDown={(e) => startCardDrag(e, selectedCombatant.id)}
-            className={`absolute -top-2 -left-2 z-20 w-6 h-6 rounded-full bg-black/70 border border-white/20 flex items-center justify-center text-white/60 select-none touch-none transition-colors hover:text-white hover:bg-black/90 ${draggingCardId === selectedCombatant.id ? "cursor-grabbing" : "cursor-grab"}`}
-            title="Déplacer la fiche"
+            ref={cardRef}
+            className="fixed z-50 pointer-events-auto"
+            style={{ left: selectedCardPosition.x, top: selectedCardPosition.y }}
           >
-            <GripVertical className="w-3.5 h-3.5" />
+            <div
+              onPointerDown={(e) => startCardDrag(e, selectedCombatant.id)}
+              className={`absolute -top-2 -left-2 z-20 w-6 h-6 rounded-full bg-black/70 border border-white/20 flex items-center justify-center text-white/60 select-none touch-none transition-colors hover:text-white hover:bg-black/90 ${draggingCardId === selectedCombatant.id ? "cursor-grabbing" : "cursor-grab"}`}
+              title="Déplacer la fiche"
+            >
+              <GripVertical className="w-3.5 h-3.5" />
+            </div>
+            <div>{card}</div>
           </div>
-          <div>
-            <CombatantCard
-              combatant={selectedCombatant}
-              onClose={() => setSelectedCombatantId(null)}
-              onUpdatePv={(newPv) =>
-                setCombatants((prev) =>
-                  prev.map((c) => c.id === selectedCombatant.id ? { ...c, pv: newPv } : c)
-                )
-              }
-              onToggleCondition={(cond) =>
-                setCombatants((prev) =>
-                  prev.map((c) => {
-                    if (c.id !== selectedCombatant.id) return c;
-                    const has = c.conditions.includes(cond);
-                    return { ...c, conditions: has ? c.conditions.filter((x) => x !== cond) : [...c.conditions, cond] };
-                  })
-                )
-              }
-              onSummonFamilier={(f) => {
-                void buildFamilierCombatant(f).then((newEntry) => {
-                  setCombatants((prev) => [...prev, newEntry]);
-                });
-              }}
-            />
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       <CombatStickyNote
         isVisible={isNoteVisible}

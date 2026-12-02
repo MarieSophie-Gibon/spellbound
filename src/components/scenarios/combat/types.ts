@@ -92,6 +92,93 @@ export interface Combatant {
   tokenFaceZoom?: number;
   tokenFaceOffsetX?: number;
   tokenFaceOffsetY?: number;
+  /** Stats modifiées pendant le combat (PNJ, monstres) : ne touchent pas la fiche source. */
+  statOverrides?: CombatantStatOverrides;
+}
+
+export type StatKey = (typeof STAT_ORDER)[number];
+
+/**
+ * Retouches de stats faites sur la battlemap. Gardées à part des valeurs de la fiche
+ * (rechargées depuis la base) et appliquées par-dessus à l'affichage.
+ */
+export interface CombatantStatOverrides {
+  pvMax?: number;
+  defense?: number;
+  initiative?: number;
+  att_contact?: number;
+  att_distance?: number;
+  att_magie?: number;
+  /** Caractéristiques : valeur (PNJ) ou modificateur (monstre, familier). */
+  stats?: Partial<Record<StatKey, number>>;
+}
+
+export function hasStatOverrides(o: CombatantStatOverrides | null | undefined): o is CombatantStatOverrides {
+  if (!o) return false;
+  const { stats, ...rest } = o;
+  return Object.values(rest).some((v) => typeof v === "number") || Object.values(stats ?? {}).some((v) => typeof v === "number");
+}
+
+/** Les stats d'un combattant s'éditent-elles comme des modificateurs (bestiaire) ou des valeurs (PNJ) ? */
+export function statEditMode(combatant: Pick<Combatant, "type">): "mod" | "value" {
+  return combatant.type === "npc" ? "value" : "mod";
+}
+
+const effectiveCache = new WeakMap<Combatant, Combatant>();
+
+/** Combattant tel qu'affiché : valeurs de la fiche, retouches de la battlemap par-dessus. */
+export function applyStatOverrides(combatant: Combatant): Combatant {
+  const o = combatant.statOverrides;
+  if (!hasStatOverrides(o)) return combatant;
+  const cached = effectiveCache.get(combatant);
+  if (cached) return cached;
+
+  const num = (v: number | undefined, fallback: number | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+  const next: Combatant = {
+    ...combatant,
+    pvMax: num(o.pvMax, combatant.pvMax) ?? combatant.pvMax,
+    defense: num(o.defense, combatant.defense),
+    initiative: num(o.initiative, combatant.initiative) ?? combatant.initiative,
+  };
+
+  const statEntries = Object.entries(o.stats ?? {}).filter(([, v]) => typeof v === "number" && Number.isFinite(v)) as Array<[StatKey, number]>;
+  if (statEditMode(combatant) === "value" || combatant.pjStats) {
+    const pj = combatant.pjStats ?? {};
+    next.pjStats = {
+      ...pj,
+      att_contact: num(o.att_contact, pj.att_contact),
+      att_distance: num(o.att_distance, pj.att_distance),
+      att_magie: num(o.att_magie, pj.att_magie),
+      initiative: num(o.initiative, pj.initiative),
+      caracteristiques: statEditMode(combatant) === "value"
+        ? { ...(pj.caracteristiques ?? {}), ...Object.fromEntries(statEntries) }
+        : pj.caracteristiques,
+    };
+  }
+  if (statEditMode(combatant) === "mod" || combatant.details) {
+    const details = combatant.details ?? {};
+    const stats: MonsterStatsMap = { ...(details.stats ?? {}) };
+    if (statEditMode(combatant) === "mod") {
+      for (const [key, mod] of statEntries) {
+        // Le bestiaire stocke les clés en majuscules ou en minuscules : on garde celle qui existe.
+        const existingKey = key in stats ? key : key.toLowerCase() in stats ? key.toLowerCase() : key;
+        stats[existingKey] = { ...(stats[existingKey] ?? {}), mod };
+      }
+    }
+    next.details = {
+      ...details,
+      stats,
+      combat: {
+        ...(details.combat ?? {}),
+        pv_max: num(o.pvMax, details.combat?.pv_max),
+        defense: num(o.defense, details.combat?.defense),
+        initiative: num(o.initiative, details.combat?.initiative),
+      },
+    };
+  }
+
+  effectiveCache.set(combatant, next);
+  return next;
 }
 
 export interface TokenFaceConfig {

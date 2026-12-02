@@ -25,6 +25,7 @@ describe("combatSessionSchema", () => {
     expect(sanitizeSlice("roundTriggers", [{ id: "t", label: "Renforts", roundsLeft: 2, createdAt: 1 }]).ok).toBe(true);
     expect(sanitizeSlice("battlemapUrl", "https://cdn.example.com/map.jpg").ok).toBe(true);
     expect(sanitizeSlice("combatants", [{ ...combatant, imageUrl: "", entityId: null, defense: null }]).ok).toBe(true);
+    expect(sanitizeSlice("combatants", [{ ...combatant, statOverrides: { defense: 15, stats: { FOR: 4 } } }]).ok).toBe(true);
   });
 
   it("rejects malformed or out-of-range slices", () => {
@@ -36,6 +37,8 @@ describe("combatSessionSchema", () => {
     expect(sanitizeSlice("round", 2.5).ok).toBe(false);
     expect(sanitizeSlice("mapTokens", [{ combatantId: "c1", x: 1e9, y: 0 }]).ok).toBe(false);
     expect(sanitizeSlice("fogEnabled", "true").ok).toBe(false);
+    expect(sanitizeSlice("combatants", [{ ...combatant, statOverrides: { defense: "15" } }]).ok).toBe(false);
+    expect(sanitizeSlice("combatants", [{ ...combatant, statOverrides: { stats: { XYZ: 1 } } }]).ok).toBe(false);
     expect(sanitizeSlice("combatNote", "x".repeat(20_001)).ok).toBe(false);
   });
 

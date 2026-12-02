@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { ChevronDown, Crosshair, Minus, Plus, Shield, Swords, Wand2, Zap, Heart, X } from "lucide-react";
+import { ChevronDown, CopyPlus, Crosshair, Maximize2, Minimize2, Minus, Pencil, Plus, Shield, Swords, Wand2, Zap, Heart, X } from "lucide-react";
 import { MagicCard } from "@/components/ui/MagicCard";
 import { RangCard } from "@/components/ui/RangCard";
 import type { VoieSection } from "@/components/ui/RangCard";
 import { CONDITION_OPTIONS, STAT_ORDER, toNumber } from "./types";
-import type { Combatant, CombatFamilier, ConditionKey, MonsterStatsMap, VoieEntry } from "./types";
+import { hasStatOverrides } from "./types";
+import type { Combatant, CombatantStatOverrides, CombatFamilier, ConditionKey, MonsterStatsMap, VoieEntry } from "./types";
+import { CombatantStatsEditor } from "./CombatantStatsEditor";
 import { hasRangContent, normalizeVoieRang } from "@/lib/voieRanks";
 
 const VOIE_FILTER_OPTIONS: { key: VoieSection; label: string; activeClass: string }[] = [
@@ -20,6 +22,13 @@ interface CombatantCardProps {
     onToggleCondition: (cond: ConditionKey) => void;
     onClose?: () => void;
     onSummonFamilier?: (familier: CombatFamilier) => void;
+    /** Retouche des stats (PNJ, monstres, familiers) : absent = pas d'édition. */
+    onUpdateStatOverrides?: (overrides: CombatantStatOverrides | undefined) => void;
+    /** Carte en grand format. */
+    isExpanded?: boolean;
+    onToggleExpanded?: () => void;
+    /** Invoque un double du combattant (PJ : doppelgänger). */
+    onDuplicate?: () => void;
 }
 
 function signedNum(n: number) {
@@ -72,8 +81,11 @@ export function isNpcMonsterModeForCombatant(combatant: Combatant): boolean {
     return hasMonsterAttackData || hasLegacyMonsterDetails;
 }
 
-export function CombatantCard({ combatant, onUpdatePv, onToggleCondition, onClose, onSummonFamilier }: CombatantCardProps) {
+export function CombatantCard({ combatant, onUpdatePv, onToggleCondition, onClose, onSummonFamilier, onUpdateStatOverrides, isExpanded = false, onToggleExpanded, onDuplicate }: CombatantCardProps) {
     const [editOpen, setEditOpen] = useState(false);
+    const [statsEditorOpen, setStatsEditorOpen] = useState(false);
+    const canEditStats = !!onUpdateStatOverrides && combatant.type !== "pj";
+    const hasOverrides = hasStatOverrides(combatant.statOverrides);
     const [pvDelta, setPvDelta] = useState<string>("1");
     const [expandedAttacks, setExpandedAttacks] = useState<Set<number>>(new Set());
     const [voieFilters, setVoieFilters] = useState<Set<VoieSection>>(new Set(['bonus', 'capacite', 'action', 'familier']));
@@ -155,6 +167,45 @@ export function CombatantCard({ combatant, onUpdatePv, onToggleCondition, onClos
 
     return (
         <div className="animate-in fade-in duration-200 relative">
+            {/* Actions de la carte : grand format, édition des stats, double */}
+            <div className="absolute -top-2 right-5 z-20 flex items-center gap-1">
+                {onDuplicate && (
+                    <button
+                        onClick={(e) => { e.stopPropagation(); onDuplicate(); }}
+                        className="w-6 h-6 rounded-full bg-black/70 border border-white/20 flex items-center justify-center text-white/60 hover:text-white hover:bg-black/90 transition-all"
+                        title="Invoquer un double (doppelgänger)"
+                    >
+                        <CopyPlus className="w-3 h-3" />
+                    </button>
+                )}
+                {canEditStats && (
+                    <button
+                        onClick={(e) => { e.stopPropagation(); setStatsEditorOpen((v) => !v); }}
+                        className={`relative w-6 h-6 rounded-full border flex items-center justify-center transition-all ${statsEditorOpen ? "bg-amber-400/25 border-amber-300/50 text-amber-200" : "bg-black/70 border-white/20 text-white/60 hover:text-white hover:bg-black/90"}`}
+                        title={hasOverrides ? "Modifier les stats (retouchées pour ce combat)" : "Modifier les stats"}
+                    >
+                        <Pencil className="w-3 h-3" />
+                        {hasOverrides && <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-amber-300 border border-black" />}
+                    </button>
+                )}
+                {onToggleExpanded && (
+                    <button
+                        onClick={(e) => { e.stopPropagation(); onToggleExpanded(); }}
+                        className="w-6 h-6 rounded-full bg-black/70 border border-white/20 flex items-center justify-center text-white/60 hover:text-white hover:bg-black/90 transition-all"
+                        title={isExpanded ? "Réduire la carte" : "Afficher la carte en grand"}
+                    >
+                        {isExpanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+                    </button>
+                )}
+            </div>
+            {statsEditorOpen && canEditStats && (
+                <CombatantStatsEditor
+                    key={combatant.id}
+                    combatant={combatant}
+                    onSave={(overrides) => onUpdateStatOverrides?.(overrides)}
+                    onClose={() => setStatsEditorOpen(false)}
+                />
+            )}
             {/* Bouton fermer la carte */}
             {onClose && (
                 <button
