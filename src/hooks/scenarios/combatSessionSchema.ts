@@ -63,6 +63,7 @@ function isCombatant(v: unknown): boolean {
   if (!isOptionalId(v.entityId) || !isOptionalImage(v.imageUrl)) return false;
   if (v.defense !== undefined && v.defense !== null && !isFiniteNumber(v.defense)) return false;
   if (v.hidden !== undefined && typeof v.hidden !== "boolean") return false;
+  if (v.isDouble !== undefined && typeof v.isDouble !== "boolean") return false;
   for (const key of ["tactics", "notes"] as const) {
     if (v[key] !== undefined && !isText(v[key])) return false;
   }

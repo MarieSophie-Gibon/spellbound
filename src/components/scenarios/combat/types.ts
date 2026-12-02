@@ -81,6 +81,8 @@ export interface Combatant {
   defense?: number;
   conditions: ConditionKey[];
   hidden?: boolean;
+  /** Double d'un PJ (doppelgänger) : jeton orange pour le distinguer de l'original. */
+  isDouble?: boolean;
   tactics?: string;
   notes?: string;
   details?: MonsterDetails;
@@ -506,6 +508,8 @@ export const FANION_BG = {
   npc: "linear-gradient(to right, rgba(45, 15, 70, 0.9), rgba(130, 60, 200, 0.9))",
   familier: "rgba(16, 130, 80, 0.9)",
 } satisfies Record<CombatantType, string>;
+/** Bannière d'un double de PJ (doppelgänger) : orange, comme son jeton. */
+export const FANION_BG_DOUBLE = "linear-gradient(to right, rgba(90, 35, 8, 0.9), rgba(234, 120, 40, 0.9))";
 
 export function toNumber(value: unknown, fallback = 0): number {
   const parsed = Number(value);

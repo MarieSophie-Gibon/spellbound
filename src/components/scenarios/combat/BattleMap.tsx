@@ -133,7 +133,7 @@ const MapTokenMarker = memo(function MapTokenMarker({
         <div className="absolute rounded-full border-2 border-amber-400 animate-ping pointer-events-none opacity-75" style={{ inset: -6, width: tokenSize + 12, height: tokenSize + 12 }} />
       )}
       <div
-        className={`relative rounded-full border-2 overflow-hidden ${tokenRingClass(combatant.type)} ${isSelected ? "ring-2 ring-cyan-300 ring-offset-2 ring-offset-black/40" : ""}`}
+        className={`relative rounded-full border-2 overflow-hidden ${tokenRingClass(combatant.type, combatant.isDouble)} ${isSelected ? "ring-2 ring-cyan-300 ring-offset-2 ring-offset-black/40" : ""}`}
         style={{ width: tokenSize, height: tokenSize, cursor: "grab" }}
       >
         <img
@@ -1737,7 +1737,7 @@ function BattleMapInner({ chapitreId, imageUrl, onChange, combatants, encounters
                   : imageUrl ? "cursor-grab active:cursor-grabbing" : "opacity-40 cursor-not-allowed"
               }`}
             >
-              <div data-drag-token className={`relative w-9 h-9 rounded-full border-2 overflow-hidden transition-transform group-hover/tt:scale-110 ${tokenRingClass(combatant.type)} ${isPlaced ? "opacity-60" : ""}`}>
+              <div data-drag-token className={`relative w-9 h-9 rounded-full border-2 overflow-hidden transition-transform group-hover/tt:scale-110 ${tokenRingClass(combatant.type, combatant.isDouble)} ${isPlaced ? "opacity-60" : ""}`}>
                 <img
                   src={combatant.imageUrl || "/default-avatar.png"}
                   alt={combatant.name}
