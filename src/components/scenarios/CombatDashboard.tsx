@@ -27,6 +27,7 @@ import {
   applyStatOverrides,
 } from "./combat/types";
 import { ExpandedCardOverlay } from "./combat/ExpandedCardOverlay";
+import { applyInitiativeMove, computeInitiativeMove, sortCombatants } from "./combat/initiativeOrder";
 import { parseVisionMeters } from "./combat/visionMath";
 import { CombatTabButton } from "./combat/CombatTabButton";
 import { CombatantRow } from "./combat/CombatantRow";
@@ -82,24 +83,6 @@ function withoutVoies(c: Combatant): Combatant {
   const { voies: _voies, ...rest } = c;
   void _voies;
   return rest;
-}
-
-function hasSameInitiative(a: Combatant, b: Combatant | undefined): boolean {
-  return !!b && toNumber(a.initiative, 0) === toNumber(b.initiative, 0);
-}
-
-// Initiative décroissante. À égalité : ordre manuel choisi par le MJ (flèches), puis nom.
-function sortCombatants(combatants: Combatant[], manualOrder: string[] | null): Combatant[] {
-  const manualRank = new Map((manualOrder ?? []).map((id, i) => [id, i]));
-  return [...combatants].sort((a, b) => {
-    const initA = toNumber(a.initiative, 0);
-    const initB = toNumber(b.initiative, 0);
-    if (initB !== initA) return initB - initA;
-    const rankA = manualRank.get(a.id);
-    const rankB = manualRank.get(b.id);
-    if (rankA !== undefined && rankB !== undefined && rankA !== rankB) return rankA - rankB;
-    return a.name.localeCompare(b.name);
-  });
 }
 
 function normalizeCombatState(
@@ -172,17 +155,12 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
   const [isHydrated, setIsHydrated] = useState(false);
   const hasAutoImportedRef = useRef(false);
 
-  // Drag-and-drop manual ordering
-  const [manualOrder, setManualOrder] = useState<string[] | null>(null);
-  const currentOrderRef = useRef<string[]>([]);
 
   // Combattants tels qu'affichés : retouches de stats faites sur la battlemap appliquées.
   const effectiveCombatants = useMemo(() => combatants.map(applyStatOverrides), [combatants]);
   const orderedCombatants = useMemo(() => {
-    const result = sortCombatants(effectiveCombatants, manualOrder);
-    currentOrderRef.current = result.map((c) => c.id);
-    return result;
-  }, [effectiveCombatants, manualOrder]);
+    return sortCombatants(effectiveCombatants);
+  }, [effectiveCombatants]);
   const selectedCombatant = useMemo(
     () => orderedCombatants.find((c) => c.id === selectedCombatantId) ?? null,
     [orderedCombatants, selectedCombatantId]
@@ -1532,15 +1510,10 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
 
   // ---------------------------------------------------------------- ORDER
 
+  // Flèches de la timeline : déplacement libre, l'initiative suit (voir initiativeOrder.ts).
   const moveBy = (id: string, delta: -1 | 1) => {
-    const order = currentOrderRef.current;
-    const idx = order.indexOf(id);
-    if (idx === -1) return;
-    const next = [...order];
-    const swapIdx = idx + delta;
-    if (swapIdx < 0 || swapIdx >= next.length) return;
-    [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
-    setManualOrder(next);
+    const move = computeInitiativeMove(orderedCombatants, id, delta);
+    if (move) setCombatants((prev) => applyInitiativeMove(prev, move));
   };
 
   const combatantCounts = useMemo(() => {
@@ -1693,8 +1666,8 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
               combatant={combatant}
               isActive={combatant.id === activeCombatantId}
               isSelected={combatant.id === selectedCombatantId}
-              canMoveUp={idx > 0 && hasSameInitiative(combatant, orderedCombatants[idx - 1])}
-              canMoveDown={idx < orderedCombatants.length - 1 && hasSameInitiative(combatant, orderedCombatants[idx + 1])}
+              canMoveUp={idx > 0}
+              canMoveDown={idx < orderedCombatants.length - 1}
               onSelect={() => setSelectedCombatantId(combatant.id)}
               onRemove={() => removeCombatant(combatant.id)}
               onMoveUp={() => moveBy(combatant.id, -1)}

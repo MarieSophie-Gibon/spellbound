@@ -67,6 +67,7 @@ function isCombatant(v: unknown): boolean {
     if (v[key] !== undefined && !isText(v[key])) return false;
   }
   if (v.statOverrides !== undefined && !isStatOverrides(v.statOverrides)) return false;
+  if (v.initiativeOrder !== undefined && !(isFiniteNumber(v.initiativeOrder) && v.initiativeOrder >= 0)) return false;
   for (const key of ["details", "pjStats"] as const) {
     if (v[key] !== undefined && v[key] !== null && !isObject(v[key])) return false;
   }

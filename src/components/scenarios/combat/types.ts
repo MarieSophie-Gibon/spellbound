@@ -92,6 +92,8 @@ export interface Combatant {
   tokenFaceZoom?: number;
   tokenFaceOffsetX?: number;
   tokenFaceOffsetY?: number;
+  /** Rang choisi par le MJ entre combattants de même initiative (flèches du dashboard). */
+  initiativeOrder?: number;
   /** Stats modifiées pendant le combat (PNJ, monstres) : ne touchent pas la fiche source. */
   statOverrides?: CombatantStatOverrides;
 }
