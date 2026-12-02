@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, Loader2, Pencil, Plus, Trash2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { DeleteConfirmModal } from "@/components/compendium/cof/DeleteConfirmModal";
 import {
@@ -9,6 +9,9 @@ import {
   useCampaignAlbum,
   type AlbumPhoto,
 } from "@/hooks/campaign/useCampaignAlbum";
+import { ZoomableImage, type ZoomableImageHandle } from "./ZoomableImage";
+import { ZOOM_IDENTITY, ZOOM_MAX, ZOOM_STEP, type ZoomState } from "./zoomMath";
+import { downloadAlbumPhoto, fetchAlbumPhotoFile, prefersShareSheet } from "./albumDownload";
 
 interface CampaignAlbumProps {
   campaignId: string;
@@ -253,37 +256,89 @@ function AlbumPhotoModal({ photo, author, canManage, isDeleting, onSaveDescripti
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  // Un geste à plusieurs doigts (pincement) n'est jamais un glissement vers l'image voisine.
+  const multiTouchRef = useRef(false);
+  const zoomHandleRef = useRef<ZoomableImageHandle>(null);
+  const [zoom, setZoom] = useState<ZoomState>(ZOOM_IDENTITY);
+  const isZoomed = zoom.scale > 1.01;
+  const [download, setDownload] = useState<{ photoId: string; status: "pending" | "done" | "error" } | null>(null);
+  // Sur mobile, l'image est chargée dès l'ouverture : la feuille de partage s'ouvre
+  // alors aussitôt le bouton touché (l'iPhone l'exige juste après le geste).
+  const [prefetched, setPrefetched] = useState<{ photoId: string; file: File } | null>(null);
 
-  // Autre image : on quitte l'édition de la précédente.
+  // Autre image : on quitte l'édition et le zoom de la précédente.
   const [shownPhotoId, setShownPhotoId] = useState(photo.id);
   if (shownPhotoId !== photo.id) {
     setShownPhotoId(photo.id);
     setIsEditing(false);
     setDraft(photo.description ?? "");
     setError(null);
+    setZoom(ZOOM_IDENTITY);
   }
+
+  useEffect(() => {
+    if (!prefersShareSheet()) return;
+    let cancelled = false;
+    fetchAlbumPhotoFile(photo)
+      .then((file) => { if (!cancelled) setPrefetched({ photoId: photo.id, file }); })
+      .catch(() => { /* le bouton rechargera l'image */ });
+    return () => { cancelled = true; };
+  }, [photo]);
+
+  const isDownloading = download?.photoId === photo.id && download.status === "pending";
+  const downloadDone = download?.photoId === photo.id && download.status === "done";
+  const startDownload = async () => {
+    if (isDownloading) return;
+    setDownload({ photoId: photo.id, status: "pending" });
+    try {
+      const result = await downloadAlbumPhoto(photo, prefetched?.photoId === photo.id ? prefetched.file : null);
+      setDownload(result === "cancelled" ? null : { photoId: photo.id, status: "done" });
+    } catch {
+      setDownload({ photoId: photo.id, status: "error" });
+    }
+  };
+  // Coche de confirmation, puis retour à l'icône.
+  useEffect(() => {
+    if (download?.status !== "done" && download?.status !== "error") return;
+    const timer = window.setTimeout(() => setDownload(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [download]);
 
   const canNavigate = !isEditing && !confirmDelete;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!canNavigate) return;
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        // Échap dézoome d'abord, puis ferme.
+        if (isZoomed) zoomHandleRef.current?.reset();
+        else onClose();
+      }
       if (e.key === "ArrowLeft") onPrev?.();
       if (e.key === "ArrowRight") onNext?.();
+      if (e.key === "+" || e.key === "=") zoomHandleRef.current?.zoomBy(ZOOM_STEP);
+      if (e.key === "-") zoomHandleRef.current?.zoomBy(1 / ZOOM_STEP);
+      if (e.key === "0") zoomHandleRef.current?.reset();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [canNavigate, onClose, onPrev, onNext]);
+  }, [canNavigate, isZoomed, onClose, onPrev, onNext]);
 
   const onTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
-    touchStartRef.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+    if (e.touches.length > 1) multiTouchRef.current = true;
+    touchStartRef.current = e.touches.length === 1 && !multiTouchRef.current ? { x: t.clientX, y: t.clientY } : null;
   };
   const onTouchEnd = (e: React.TouchEvent) => {
     const start = touchStartRef.current;
     touchStartRef.current = null;
-    if (!start || !canNavigate) return;
+    if (e.touches.length === 0) {
+      const wasMultiTouch = multiTouchRef.current;
+      multiTouchRef.current = false;
+      if (wasMultiTouch) return;
+    }
+    // Image agrandie : le doigt sert à s'y déplacer, pas à changer d'image.
+    if (!start || !canNavigate || isZoomed) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
@@ -316,27 +371,76 @@ function AlbumPhotoModal({ photo, author, canManage, isDeleting, onSaveDescripti
 
   return createPortal(
     <div className="fixed inset-0 z-9999 bg-[#0b0918]/90 backdrop-blur-md flex flex-col items-center justify-center px-3 pt-12 pb-4 sm:p-10 animate-in fade-in duration-200" onClick={onClose} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      {canNavigate && onPrev && (
+      {canNavigate && !isZoomed && onPrev && (
         <button onClick={(e) => { e.stopPropagation(); onPrev(); }} title="Image précédente" aria-label="Image précédente" className={`${arrowClass} left-1 sm:left-4`}>
           <ChevronLeft className="w-6 h-6" />
         </button>
       )}
-      {canNavigate && onNext && (
+      {canNavigate && !isZoomed && onNext && (
         <button onClick={(e) => { e.stopPropagation(); onNext(); }} title="Image suivante" aria-label="Image suivante" className={`${arrowClass} right-1 sm:right-4`}>
           <ChevronRight className="w-6 h-6" />
         </button>
       )}
-      <button onClick={onClose} title="Fermer" className="absolute top-2 right-2 sm:top-4 sm:right-4 p-2 text-white/50 hover:text-white transition-colors">
-        <X className="w-5 h-5" />
-      </button>
+      {/* Zoom (ordinateur ; au doigt : pincer ou toucher deux fois) */}
+      <div
+        className="absolute top-2 left-2 sm:top-4 sm:left-4 z-30 hidden [@media(pointer:fine)]:flex items-center gap-0.5 rounded-full bg-black/30 px-1 py-0.5 text-white/50"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button onClick={() => zoomHandleRef.current?.zoomBy(1 / ZOOM_STEP)} disabled={!isZoomed} title="Dézoomer (−)" aria-label="Dézoomer" className="p-1.5 hover:text-white disabled:opacity-30 transition-colors">
+          <ZoomOut className="w-4 h-4" />
+        </button>
+        <button onClick={() => zoomHandleRef.current?.reset()} disabled={!isZoomed} title="Taille réelle à l'écran (0)" className="min-w-11 text-[11px] tabular-nums hover:text-white disabled:hover:text-white/50 transition-colors">
+          {Math.round(zoom.scale * 100)} %
+        </button>
+        <button onClick={() => zoomHandleRef.current?.zoomBy(ZOOM_STEP)} disabled={zoom.scale >= ZOOM_MAX - 0.01} title="Zoomer (+, molette ou double-clic)" aria-label="Zoomer" className="p-1.5 hover:text-white disabled:opacity-30 transition-colors">
+          <ZoomIn className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="absolute top-2 right-2 sm:top-4 sm:right-4 z-30 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        {isZoomed && (
+          <button
+            onClick={() => zoomHandleRef.current?.reset()}
+            className="[@media(pointer:fine)]:hidden px-2.5 py-1.5 rounded-full bg-black/40 text-[11px] text-white/70 tabular-nums"
+            title="Revenir à l'image entière"
+          >
+            {Math.round(zoom.scale * 100)} % · Réinitialiser
+          </button>
+        )}
+        <button
+          onClick={() => void startDownload()}
+          disabled={isDownloading}
+          title={prefersShareSheet() ? "Enregistrer ou partager l'image" : "Télécharger l'image"}
+          aria-label="Télécharger l'image"
+          className="p-2.5 sm:p-2 text-white/50 hover:text-white disabled:opacity-60 transition-colors"
+        >
+          {isDownloading ? (
+            <Loader2 className="w-5 h-5 animate-spin" />
+          ) : downloadDone ? (
+            <Check className="w-5 h-5 text-emerald-300" />
+          ) : (
+            <Download className="w-5 h-5" />
+          )}
+        </button>
+        <button onClick={onClose} title="Fermer" aria-label="Fermer" className="p-2.5 sm:p-2 text-white/50 hover:text-white transition-colors">
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+      {download?.photoId === photo.id && download.status === "error" && (
+        <p className="absolute top-14 right-3 z-30 rounded-md bg-black/60 px-2.5 py-1.5 text-[11px] text-rose-200">
+          Le téléchargement a échoué.
+        </p>
+      )}
 
       <figure className="group/figure flex flex-col items-center max-w-full max-h-full min-h-0 px-9 sm:px-16" onClick={(e) => e.stopPropagation()}>
-        <img
+        <ZoomableImage
           key={photo.id}
+          ref={zoomHandleRef}
           src={photo.image_url}
           alt={photo.description ?? ""}
-          draggable={false}
-          className="max-w-full max-h-[60vh] sm:max-h-[72vh] object-contain rounded-sm shadow-[0_24px_80px_rgba(0,0,0,0.6)] select-none animate-in fade-in duration-300"
+          zoom={zoom}
+          onZoomChange={setZoom}
+          className="block max-w-full max-h-[60vh] sm:max-h-[72vh] object-contain rounded-sm shadow-[0_24px_80px_rgba(0,0,0,0.6)]"
         />
 
         <figcaption className="mt-4 sm:mt-5 w-full max-w-xl text-center space-y-2 min-h-0 overflow-y-auto max-h-[28vh] sm:max-h-[20vh] px-1">
