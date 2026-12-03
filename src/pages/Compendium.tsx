@@ -26,7 +26,8 @@ import { useIsMobile } from "@/hooks/shared/useIsMobile";
 import { useRevealedMonstres, useToggleRevealedMonstre } from "@/hooks/campaign/useCampaigns";
 import { useCompendiumData } from "@/hooks/systems/cof/compendium/useCompendiumData";
 import { CompendiumSystemSwitcher } from "@/components/systems/CompendiumSystemSwitcher";
-import { DndCompendiumSidebar } from "@/components/compendium/dnd/DndCompendiumSidebar";
+import { DndCompendiumSidebar, type DndSection } from "@/components/compendium/dnd/DndCompendiumSidebar";
+import { DndCompendiumContent, DndSpellsSidebarSummary } from "@/components/compendium/dnd/DndCompendiumContent";
 
 interface CompendiumProps {
   onBack: () => void;
@@ -47,6 +48,8 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
   const [selectedSystem, setSelectedSystem] = useState<RpgSystem>('COF');
   const effectiveSystem: RpgSystem = campaignSystem ?? selectedSystem;
   const showSystemTabs = !campaignId;
+  // Section ouverte du compendium D&D 5e (indépendante des sections COF)
+  const [dndSection, setDndSection] = useState<DndSection | null>(isBestiaireOnly ? "bestiaire" : "classes");
 
   // Monstres révélés aux joueurs (uniquement dans le contexte d'une campagne)
   const { data: revealedIds = [] } = useRevealedMonstres(campaignId ?? '');
@@ -401,6 +404,9 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
             onBack={onBack}
             readOnly={readOnly}
             mode={isBestiaireOnly ? "bestiaire" : "compendium"}
+            activeSection={dndSection}
+            onSectionChange={setDndSection}
+            sectionContent={{ sorts: <DndSpellsSidebarSummary campaignId={campaignId} /> }}
           />
         </div>
       )}
@@ -524,7 +530,15 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
           <CompendiumSystemSwitcher
             system={effectiveSystem}
             cofContent={<></>}
-            dnd5eContent={<></>}
+            dnd5eContent={
+              <DndCompendiumContent
+                section={dndSection}
+                campaignId={campaignId}
+                readOnly={readOnly}
+                isFullscreen={isFullscreen}
+                onToggleFullscreen={() => setIsFullscreen((f) => !f)}
+              />
+            }
           />
         ) : activeSection === 'peuples' && selectedPeuple ? (
           <PeupleDetail

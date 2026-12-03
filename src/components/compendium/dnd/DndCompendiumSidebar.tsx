@@ -9,8 +9,8 @@ function SectionPanel({ open, children }: { open: boolean; children: ReactNode }
   );
 }
 
-type DndCompendiumSection = "classes" | "races" | "origines" | "dons" | "sorts" | "objets_magiques";
-type DndSection = DndCompendiumSection | "bestiaire";
+export type DndCompendiumSection = "classes" | "races" | "origines" | "dons" | "sorts" | "objets_magiques";
+export type DndSection = DndCompendiumSection | "bestiaire";
 
 interface DndSectionConfig {
   id: DndCompendiumSection;
@@ -33,6 +33,11 @@ interface DndCompendiumSidebarProps {
   onBack: () => void;
   readOnly?: boolean;
   mode?: "compendium" | "bestiaire";
+  /** Section ouverte, si la page la pilote (sinon état interne). */
+  activeSection?: DndSection | null;
+  onSectionChange?: (section: DndSection | null) => void;
+  /** Contenu à afficher sous une section à la place du message « Aucun … ». */
+  sectionContent?: Partial<Record<DndCompendiumSection, ReactNode>>;
 }
 
 function SectionHeader({ label, isOpen, onToggle }: { label: string; isOpen: boolean; onToggle: () => void }) {
@@ -47,11 +52,11 @@ function SectionHeader({ label, isOpen, onToggle }: { label: string; isOpen: boo
   );
 }
 
-function EmptySection({ open, label }: { open: boolean; label: string }) {
+function EmptySection({ open, label, children }: { open: boolean; label: string; children?: ReactNode }) {
   return (
     <SectionPanel open={open}>
       <div className="mt-1 space-y-0.5 ml-2 border-l border-[#E3CCCD]/20 pl-2 mb-1">
-        <div className="text-[11px] text-white/30 italic py-1.5 px-2">{label}</div>
+        {children ?? <div className="text-[11px] text-white/30 italic py-1.5 px-2">{label}</div>}
       </div>
     </SectionPanel>
   );
@@ -61,11 +66,20 @@ export function DndCompendiumSidebar({
   onBack,
   readOnly = false,
   mode = "compendium",
+  activeSection: controlledSection,
+  onSectionChange,
+  sectionContent,
 }: DndCompendiumSidebarProps) {
   const [showMenu, setShowMenu] = useState(false);
-  const [activeSection, setActiveSection] = useState<DndSection | null>(mode === "bestiaire" ? "bestiaire" : "classes");
+  const [internalSection, setInternalSection] = useState<DndSection | null>(mode === "bestiaire" ? "bestiaire" : "classes");
+  const isControlled = controlledSection !== undefined;
+  const activeSection = isControlled ? controlledSection : internalSection;
+  const setActiveSection = (section: DndSection | null) => {
+    if (!isControlled) setInternalSection(section);
+    onSectionChange?.(section);
+  };
   const isBestiaireMode = mode === "bestiaire";
-  const toggleSection = (section: DndSection) => setActiveSection((value) => (value === section ? null : section));
+  const toggleSection = (section: DndSection) => setActiveSection(activeSection === section ? null : section);
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -80,7 +94,9 @@ export function DndCompendiumSidebar({
             DND_COMPENDIUM_SECTIONS.map((section) => (
               <div key={section.id}>
                 <SectionHeader label={section.label} isOpen={activeSection === section.id} onToggle={() => toggleSection(section.id)} />
-                <EmptySection open={activeSection === section.id} label={section.emptyLabel} />
+                <EmptySection open={activeSection === section.id} label={section.emptyLabel}>
+                  {sectionContent?.[section.id]}
+                </EmptySection>
               </div>
             ))
           )}
