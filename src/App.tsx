@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { Login } from "@/components/auth/Login";
 import { SideNav } from "@/components/layout/SideNav";
@@ -12,11 +12,11 @@ import { useDeleteCampaign } from "@/hooks/campaign/useCampaigns";
 import { Routes, Route, useNavigate, useLocation, Navigate } from "react-router-dom";
 import { CreateCampaign } from "@/components/lobby/CreateCampaign";
 import { DeleteConfirmModal } from "@/components/compendium/cof/DeleteConfirmModal";
-import { Bell, X } from "lucide-react";
+import { X } from "lucide-react";
 import { LoadingScreen } from "@/components/ui/LoadingScreen";
-import { useProfile } from "@/hooks/core/personnage/useProfile";
 import { useIsMobile } from "@/hooks/shared/useIsMobile";
-import { supabase } from "@/lib/supabase";
+import { useCampaignNotificationsRealtime, type CampaignNotification } from "@/hooks/campaign/useCampaignNotifications";
+import { notificationIcon } from "@/components/campaign/notifications/notificationIcons";
 
 // Pages chargées à la demande : le démarrage ne télécharge que l'écran affiché
 // (l'éditeur de chapitre, le combat ou le compendium ne pèsent plus sur le lobby).
@@ -31,8 +31,6 @@ const Combat = lazy(() => import("@/pages/Combat").then((m) => ({ default: m.Com
 const Scenarios = lazy(() => import("@/pages/Scenarios").then((m) => ({ default: m.Scenarios })));
 const PlayerView = lazy(() => import("@/pages/PlayerView").then((m) => ({ default: m.PlayerView })));
 
-interface CampaignNotif { id: string; pseudo: string; }
-interface CampaignActivity { id: string; pseudo: string; at: string; }
 
 function App() {
   const isMobile = useIsMobile();
@@ -41,7 +39,6 @@ function App() {
   const isLobbyRoute = location.pathname === "/";
 
   const { session, isLoading, isPasswordRecovery, initializeAuth, isSuperAdmin } = useAuthStore();
-  const profile = useProfile();
   const isGlobalEditor = isSuperAdmin;
 const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
     const saved = localStorage.getItem("spellbound_active_campaign");
@@ -64,65 +61,35 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
   
   const [showCreateCampaign, setShowCreateCampaign] = useState(false);
 
-  // ── Notifications de connexion à la campagne ─────────────────────────────
-  const [campaignNotifs, setCampaignNotifs] = useState<CampaignNotif[]>([]);
-  const [activityLog, setActivityLog] = useState<CampaignActivity[]>([]);
-  const presenceChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  // ── Notifications de campagne : toasts à la réception (temps réel) ─────────
+  // La liste complète (suppression, « tout effacer ») est dans la cloche de l'accueil de campagne.
+  const [notificationToasts, setNotificationToasts] = useState<CampaignNotification[]>([]);
+  const toastTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
+  const dismissToast = useCallback((id: string) => {
+    clearTimeout(toastTimersRef.current.get(id));
+    toastTimersRef.current.delete(id);
+    setNotificationToasts((prev) => prev.filter((n) => n.id !== id));
+  }, []);
+
+  const showNotificationToast = useCallback((notification: CampaignNotification) => {
+    // Une notification mise à jour (photos regroupées) remplace son toast.
+    setNotificationToasts((prev) => [...prev.filter((n) => n.id !== notification.id), notification].slice(-4));
+    clearTimeout(toastTimersRef.current.get(notification.id));
+    toastTimersRef.current.set(notification.id, setTimeout(() => dismissToast(notification.id), 6000));
+  }, [dismissToast]);
+
+  useCampaignNotificationsRealtime(activeCampaign?.id, session?.user?.id, showNotificationToast);
+
+  // Changement de campagne : on retire les toasts de la précédente.
   useEffect(() => {
-    const campaignId = activeCampaign?.id;
-    const userId = session?.user?.id;
-    if (!campaignId || !userId) {
-      presenceChannelRef.current?.unsubscribe();
-      presenceChannelRef.current = null;
-      setActivityLog([]);
-      return;
-    }
-
-    const isOwner =
-      activeCampaign.owner_id === userId ||
-      activeCampaign.access_type === "owner";
-    const myPseudo =
-      profile?.pseudo ??
-      session.user.user_metadata?.pseudo ??
-      session.user.email?.split("@")[0] ??
-      "Voyageur";
-
-    // Unsubscribe from previous campaign channel
-    presenceChannelRef.current?.unsubscribe();
-
-    const channel = supabase.channel(`campaign-presence:${campaignId}`, {
-      config: { presence: { key: userId } },
-    });
-
-    if (isOwner) {
-      channel.on("presence", { event: "join" }, ({ key, newPresences }) => {
-        if (key === userId) return; // ignore own join
-        const p = (newPresences as Array<{ pseudo?: string }>)[0];
-        const pseudo = p?.pseudo ?? "Un joueur";
-        const notifId = `${key}-${Date.now()}`;
-        const at = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-        setCampaignNotifs((prev) => [...prev, { id: notifId, pseudo }]);
-        setActivityLog((prev) => [...prev, { id: notifId, pseudo, at }]);
-        setTimeout(() => {
-          setCampaignNotifs((prev) => prev.filter((n) => n.id !== notifId));
-        }, 6000);
-      });
-    }
-
-    channel.subscribe(async (status) => {
-      if (status === "SUBSCRIBED") {
-        await channel.track({ userId, pseudo: myPseudo });
-      }
-    });
-
-    presenceChannelRef.current = channel;
+    const timers = toastTimersRef.current;
     return () => {
-      channel.unsubscribe();
-      presenceChannelRef.current = null;
+      timers.forEach(clearTimeout);
+      timers.clear();
+      setNotificationToasts([]);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCampaign?.id, session?.user?.id]);
+  }, [activeCampaign?.id]);
   const [editingCampaign, setEditingCampaign] = useState<Campaign | null>(null);
   const [showDeleteCampaignConfirm, setShowDeleteCampaignConfirm] = useState(false);
   const deleteCampaign = useDeleteCampaign();
@@ -263,14 +230,7 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
                 path="/campaign"
                 element={
                   activeCampaign ? (
-                    <CampaignHome
-                      campaign={activeCampaign}
-                      activityLog={activityLog}
-                      onClearActivity={(id) => {
-                        if (id) setActivityLog(prev => prev.filter(n => n.id !== id));
-                        else setActivityLog([]);
-                      }}
-                    />
+                    <CampaignHome campaign={activeCampaign} />
                   ) : (
                     <Navigate to="/" />
                   )
@@ -497,29 +457,34 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
         />
       )}
 
-      {/* ── Notifications de connexion campagne ───────────────────────── */}
-      {campaignNotifs.length > 0 && (
-        <div className="fixed bottom-6 right-4 z-9999 flex flex-col gap-2 pointer-events-none">
-          {campaignNotifs.map((notif) => (
-            <div
-              key={notif.id}
-              className="pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border border-[#E3CCCD]/20 bg-[#1E1941]/95 backdrop-blur-xl shadow-2xl animate-in slide-in-from-right-4 fade-in duration-300 max-w-xs"
-            >
-              <div className="shrink-0 w-8 h-8 rounded-full bg-[#E3CCCD]/10 border border-[#E3CCCD]/20 flex items-center justify-center">
-                <Bell className="w-3.5 h-3.5 text-[#E3CCCD]/70" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-[12px] font-semibold text-[#E3CCCD] truncate">{notif.pseudo}</p>
-                <p className="text-[11px] text-white/45 leading-tight">vient d&apos;accéder à votre campagne</p>
-              </div>
-              <button
-                onClick={() => setCampaignNotifs((prev) => prev.filter((n) => n.id !== notif.id))}
-                className="shrink-0 p-1 rounded-full text-white/30 hover:text-white/70 hover:bg-white/10 transition-colors"
+      {/* ── Toasts des notifications de campagne ──────────────────────── */}
+      {notificationToasts.length > 0 && (
+        <div className={`fixed right-4 z-9999 flex flex-col gap-2 pointer-events-none ${isMobile ? "bottom-24 left-4" : "bottom-6"}`}>
+          {notificationToasts.map((notif) => {
+            const { icon: Icon, color } = notificationIcon(notif.type);
+            return (
+              <div
+                key={notif.id}
+                role="status"
+                className="pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border border-[#E3CCCD]/20 bg-[#1E1941]/95 backdrop-blur-xl shadow-2xl animate-in slide-in-from-right-4 fade-in duration-300 md:max-w-xs"
               >
-                <X className="w-3 h-3" />
-              </button>
-            </div>
-          ))}
+                <div className="shrink-0 w-8 h-8 rounded-full bg-white/5 border border-white/15 flex items-center justify-center">
+                  <Icon className={`w-3.5 h-3.5 ${color}`} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[12px] font-semibold text-[#E3CCCD] leading-snug line-clamp-2">{notif.title}</p>
+                  {notif.body && <p className="text-[11px] text-white/45 leading-tight truncate">{notif.body}</p>}
+                </div>
+                <button
+                  onClick={() => dismissToast(notif.id)}
+                  className="shrink-0 p-1 rounded-full text-white/30 hover:text-white/70 hover:bg-white/10 transition-colors"
+                  aria-label="Masquer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

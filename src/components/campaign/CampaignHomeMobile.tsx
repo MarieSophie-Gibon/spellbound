@@ -7,6 +7,7 @@ import { useCampaignHomeData } from "@/hooks/campaign/useCampaignHomeData";
 import { PJList } from "@/components/campaign/PJList";
 import { AlbumNavButton } from "@/components/campaign/album/AlbumNavButton";
 import { BattlemapsNavButton } from "@/components/campaign/battlemaps/BattlemapsNavButton";
+import { CampaignNotificationsBell } from "@/components/campaign/notifications/CampaignNotificationsBell";
 import { useAuthStore } from "@/stores/useAuthStore";
 
 interface CampaignHomeMobileProps {
@@ -71,6 +72,7 @@ export function CampaignHomeMobile({ campaign }: CampaignHomeMobileProps) {
         <div className="relative h-35">
           <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url('${bgImage}')` }} />
           <div className="absolute inset-0" style={theme.gradientCard} />
+          <CampaignNotificationsBell campaignId={campaign.id} variant="sheet" className="absolute top-3 right-3 z-10" />
           <div className="absolute bottom-3 left-3 right-3">
             <h2 className="text-xl font-serif text-white leading-tight tracking-wide">{campaign.nom}</h2>
             {campaign.description && <p className="text-[12px] text-white/65 mt-1 line-clamp-2">{campaign.description}</p>}
