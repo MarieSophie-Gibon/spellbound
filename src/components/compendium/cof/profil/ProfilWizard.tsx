@@ -31,6 +31,7 @@ import {
   updateRangItemState,
   type RangSection,
 } from "@/lib/rangEditor";
+import { RecapField, RecapGrid, RecapImage, RecapRangs, RecapSection, WizardRecap, RecapVisibility } from "@/components/compendium/cof/WizardRecap";
 
 
 // --- Helpers ---
@@ -333,7 +334,20 @@ export function ProfilWizard({
     { num: 1, label: "Identité" },
     { num: 2, label: "Équipement" },
     { num: 3, label: "Voies" },
+    { num: 4, label: "Récapitulatif" },
   ];
+
+  /** Message d'erreur bloquant le passage à l'étape suivante, ou null. */
+  const stepError = (s: number): string | null => {
+    if (s === 1 && !nom.trim()) return "Le nom du profil est requis.";
+    if (s === 1 && !familleId) return "Veuillez sélectionner une famille.";
+    if (s === 3 && voies.length === 0) return "Au moins une voie est requise.";
+    if (s === 3 && voies.some((v) => !v.nom.trim())) return "Toutes les voies doivent avoir un nom.";
+    return null;
+  };
+
+  const equipNames = (ids: string[], options: { id: string; nom: string }[]) =>
+    ids.map((id) => options.find((o) => o.id === id)?.nom || id).join(", ");
 
   return (
     <ModalLayout>
@@ -355,7 +369,7 @@ export function ProfilWizard({
           {STEPS.map((s, i) => (
             <div key={s.num} className="flex items-center">
               <button
-                onClick={() => { if (s.num < step || (s.num === step + 1 && nom && familleId)) setStep(s.num); }}
+                onClick={() => { if (s.num < step || (s.num === step + 1 && !stepError(step))) setStep(s.num); }}
                 className={`flex items-center gap-2.5 transition-colors ${step === s.num ? "text-[#E3CCCD]" : step > s.num ? "text-white/60 hover:text-white/80" : "text-white/20 cursor-default"}`}
               >
                 <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold border transition-all ${step === s.num ? "border-[#E3CCCD] bg-[#E3CCCD]/15 text-[#E3CCCD]" : step > s.num ? "border-white/30 bg-white/10 text-white/50" : "border-white/15 text-white/20"}`}>
@@ -363,7 +377,7 @@ export function ProfilWizard({
                 </span>
                 <span className="text-[11px] uppercase tracking-widest font-medium hidden sm:block">{s.label}</span>
               </button>
-              {i < 2 && <div className={`w-12 h-px mx-3 transition-colors ${step > s.num ? "bg-white/30" : "bg-white/10"}`} />}
+              {i < STEPS.length - 1 && <div className={`w-12 h-px mx-3 transition-colors ${step > s.num ? "bg-white/30" : "bg-white/10"}`} />}
             </div>
           ))}
         </div>
@@ -604,6 +618,49 @@ export function ProfilWizard({
             ))}
           </div>
         )}
+
+        {/* STEP 4 – Récapitulatif */}
+        {step === 4 && (
+          <WizardRecap isEditing={isEditing}>
+            <RecapSection title="Identité" onEdit={() => setStep(1)}>
+              <RecapGrid>
+                <RecapField label="Nom" value={nom.trim()} />
+                <RecapField
+                  label="Famille"
+                  value={selectedFamille && (
+                    <>
+                      {selectedFamille.nom}
+                      <span className="text-white/50 font-light"> — {selectedFamille.pv_niveau} PV/niv · récup {selectedFamille.de_recuperation}</span>
+                    </>
+                  )}
+                />
+                {!isEditing && <RecapVisibility campaignId={campaignId} isPrivate={isPrivate} />}
+                <RecapImage src={imagePreview} />
+                <RecapField label="Description" value={description.trim()} multiline wide />
+                <RecapField label="Lore approfondi" value={lore.trim()} multiline wide />
+              </RecapGrid>
+            </RecapSection>
+
+            <RecapSection title="Équipement" onEdit={() => setStep(2)}>
+              <RecapGrid>
+                <RecapField label="Équipement de base" value={equipementBase.trim()} multiline wide />
+                <RecapField label="Armes de contact" value={equipNames(selectedArmesContact, armesContact)} />
+                <RecapField label="Armes à distance" value={equipNames(selectedArmesDistance, armesDistance)} />
+                <RecapField label="Armures" value={equipNames(selectedArmures, armures)} />
+                <RecapField label="Maîtrise d'équipement" value={maitriseEquipement.trim()} multiline wide />
+              </RecapGrid>
+            </RecapSection>
+
+            <RecapSection title={`Voies (${voies.length})`} onEdit={() => setStep(3)}>
+              {voies.map((voie, idx) => (
+                <div key={voie.id ?? idx} className="space-y-1.5">
+                  <p className="text-[14px] text-white font-medium">{voie.nom.trim() || `Voie ${idx + 1}`}</p>
+                  <RecapRangs rangs={voie._rangs} />
+                </div>
+              ))}
+            </RecapSection>
+          </WizardRecap>
+        )}
       </div>
 
       {/* FOOTER */}
@@ -622,11 +679,11 @@ export function ProfilWizard({
           )}
         </div>
 
-        {step < 3 ? (
+        {step < STEPS.length ? (
           <button
             onClick={() => {
-              if (step === 1 && !nom.trim()) return alert("Le nom du profil est requis.");
-              if (step === 1 && !familleId) return alert("Veuillez sélectionner une famille.");
+              const error = stepError(step);
+              if (error) return alert(error);
               setStep(step + 1);
             }}
             className="flex items-center gap-2 px-6 py-2.5 bg-[#1a4a2a]/60 hover:bg-[#1a4a2a]/80 border border-[#E3CCCD]/25 hover:border-[#E3CCCD]/50 rounded-xl text-white text-[13px] transition-all active:scale-95"
@@ -640,7 +697,7 @@ export function ProfilWizard({
             className="flex items-center gap-2 px-6 py-2.5 bg-[#E3CCCD]/10 hover:bg-[#E3CCCD]/20 border border-[#E3CCCD]/40 hover:border-[#E3CCCD]/70 rounded-xl text-[#E3CCCD] text-[13px] transition-all active:scale-95 disabled:opacity-40"
           >
             <Save className="w-3.5 h-3.5" />
-            {isSubmitting ? "Sauvegarde..." : isEditing ? "Enregistrer les modifications" : "Enregistrer le Profil"}
+            {isSubmitting ? "Sauvegarde..." : isEditing ? "Confirmer les modifications" : "Confirmer et créer le Profil"}
           </button>
         )}
       </div>

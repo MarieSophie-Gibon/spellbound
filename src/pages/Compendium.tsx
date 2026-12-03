@@ -191,7 +191,7 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
 
   useEffect(() => {
     if (activeSection === 'peuples') fetchPeuples();
-    if (activeSection === 'familles') fetchFamillesArchetypes();
+    if (activeSection === 'familles') { fetchFamillesArchetypes(); fetchProfils(); }
     if (activeSection === 'profils') { fetchProfils(); fetchFamillesArchetypes(); }
     if (activeSection === 'bestiaire') fetchMonstres();
     if (activeSection === 'objets') fetchEquipements();
@@ -253,6 +253,16 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
   const selectedPeuple = peuples.find(p => p.id === selectedPeupleId);
   const selectedFamilleArchetype = famillesArchetypes.find(f => f.id === selectedFamilleArchetypeId);
   const selectedProfil = profils.find(f => f.id === selectedProfilId);
+  const selectedFamilleProfils = selectedFamilleArchetype
+    ? profils.filter(p => p.famille_id === selectedFamilleArchetype.id)
+    : [];
+
+  // Depuis la vue Famille : ouvre la fiche du profil dans la section Profils
+  const openProfilFromFamille = (profilId: string) => {
+    setActiveSection('profils');
+    setSelectedFamilleArchetypeId(null);
+    setSelectedProfilId(profilId);
+  };
   // Pour les joueurs (non-owner) dans une campagne : on ne montre que les monstres révélés par le MJ
   // Les monstres globaux (campaign_id === null) restent toujours visibles
   const visibleMonstres = (campaignId && !isOwner)
@@ -449,6 +459,9 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
           ) : activeSection === 'familles' && selectedFamilleArchetype ? (
             <FamilleDetail
               famille={selectedFamilleArchetype}
+              profils={selectedFamilleProfils}
+              isLoadingProfils={loadingSections.profils}
+              onSelectProfil={openProfilFromFamille}
               isFullscreen={isFullscreen}
               readOnly={readOnly}
               onToggleFullscreen={() => setIsFullscreen(f => !f)}
@@ -526,6 +539,9 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
         ) : activeSection === 'familles' && selectedFamilleArchetype ? (
           <FamilleDetail
             famille={selectedFamilleArchetype}
+            profils={selectedFamilleProfils}
+            isLoadingProfils={loadingSections.profils}
+            onSelectProfil={openProfilFromFamille}
             isFullscreen={isFullscreen}
             readOnly={readOnly}
             onToggleFullscreen={() => setIsFullscreen(f => !f)}

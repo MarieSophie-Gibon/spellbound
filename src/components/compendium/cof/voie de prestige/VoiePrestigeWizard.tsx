@@ -17,8 +17,13 @@ import {
   updateRangItemState,
   type RangSection,
 } from "@/lib/rangEditor";
+import { RecapField, RecapGrid, RecapRangs, RecapSection, WizardRecap, RecapVisibility } from "@/components/compendium/cof/WizardRecap";
 
-
+const STEPS = [
+  { num: 1, label: "Identité" },
+  { num: 2, label: "Rangs" },
+  { num: 3, label: "Récapitulatif" },
+];
 
 export function VoiePrestigeWizard({
   onClose,
@@ -138,14 +143,11 @@ export function VoiePrestigeWizard({
         </div>
 
         <div className="flex items-center gap-0">
-          {[
-            { num: 1, label: "Identite" },
-            { num: 2, label: "Rangs" },
-          ].map((s, i) => (
+          {STEPS.map((s, i) => (
             <div key={s.num} className="flex items-center">
               <button
                 onClick={() => {
-                  if (s.num < step || (s.num === step + 1 && nom)) setStep(s.num);
+                  if (s.num < step || (s.num === step + 1 && nom.trim())) setStep(s.num);
                 }}
                 className={`flex items-center gap-2.5 transition-colors ${
                   step === s.num
@@ -166,7 +168,7 @@ export function VoiePrestigeWizard({
                 </span>
                 <span className="text-[11px] uppercase tracking-widest font-medium hidden sm:block">{s.label}</span>
               </button>
-              {i < 1 && <div className={`w-12 h-px mx-3 transition-colors ${step > s.num ? "bg-white/30" : "bg-white/10"}`} />}
+              {i < STEPS.length - 1 && <div className={`w-12 h-px mx-3 transition-colors ${step > s.num ? "bg-white/30" : "bg-white/10"}`} />}
             </div>
           ))}
         </div>
@@ -240,6 +242,23 @@ export function VoiePrestigeWizard({
             </div>
           </div>
         )}
+
+        {step === 3 && (
+          <WizardRecap isEditing={isEditing}>
+            <RecapSection title="Identité" onEdit={() => setStep(1)}>
+              <RecapGrid>
+                <RecapField label="Nom" value={nom.trim()} />
+                <RecapField label="Famille" value={familles.find((f) => f.id === familleId)?.nom ?? "Aucune famille"} />
+                <RecapVisibility campaignId={campaignId} isPrivate={isPrivate} />
+                <RecapField label="Notes" value={notes.trim()} multiline wide />
+              </RecapGrid>
+            </RecapSection>
+
+            <RecapSection title="Rangs" onEdit={() => setStep(2)}>
+              <RecapRangs rangs={rangs} />
+            </RecapSection>
+          </WizardRecap>
+        )}
       </div>
 
       {/* FOOTER */}
@@ -269,11 +288,11 @@ export function VoiePrestigeWizard({
           )}
 
         </div>
-        {step < 2 ? (
+        {step < STEPS.length ? (
           <button
             onClick={() => {
-              if (!nom) alert("Le nom de la voie est requis.");
-              else setStep(2);
+              if (!nom.trim()) alert("Le nom de la voie est requis.");
+              else setStep(step + 1);
             }}
             className="flex items-center gap-2 px-6 py-2.5 bg-[#29206A]/60 hover:bg-[#29206A]/80 border border-[#E3CCCD]/25 hover:border-[#E3CCCD]/50 rounded-xl text-white text-[13px] transition-all active:scale-95"
           >
@@ -289,8 +308,8 @@ export function VoiePrestigeWizard({
             {isSubmitting
               ? "Sauvegarde..."
               : isEditing
-                ? "Enregistrer les modifications"
-                : "Creer la Voie"}
+                ? "Confirmer les modifications"
+                : "Confirmer et créer la Voie"}
           </button>
         )}
       </div>
