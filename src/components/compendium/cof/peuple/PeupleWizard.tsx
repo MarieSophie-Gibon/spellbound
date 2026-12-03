@@ -25,6 +25,14 @@ import {
   updateRangItemState,
   type RangSection,
 } from "@/lib/rangEditor";
+import { RecapField, RecapGrid, RecapImage, RecapRangs, RecapSection, WizardRecap, RecapVisibility } from "@/components/compendium/cof/WizardRecap";
+
+const STEPS = [
+  { num: 1, label: "Identité" },
+  { num: 2, label: "Physiologie" },
+  { num: 3, label: "Voie Raciale" },
+  { num: 4, label: "Récapitulatif" },
+];
 
 interface InitialPeupleData {
   id: string;
@@ -278,14 +286,10 @@ export function PeupleWizard({
 
         {/* STEPS */}
         <div className="flex items-center gap-0">
-          {[
-            { num: 1, label: "Identité" },
-            { num: 2, label: "Physiologie" },
-            { num: 3, label: "Voie Raciale" },
-          ].map((s, i) => (
+          {STEPS.map((s, i) => (
             <div key={s.num} className="flex items-center">
               <button
-                onClick={() => { if (s.num < step || (s.num === step + 1 && nom)) setStep(s.num); }}
+                onClick={() => { if (s.num < step || (s.num === step + 1 && nom.trim())) setStep(s.num); }}
                 className={`flex items-center gap-2.5 transition-colors ${step === s.num ? "text-[#E3CCCD]" : step > s.num ? "text-white/60 hover:text-white/80" : "text-white/20 cursor-default"}`}
               >
                 <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold border transition-all ${step === s.num ? "border-[#E3CCCD] bg-[#E3CCCD]/15 text-[#E3CCCD]" : step > s.num ? "border-white/30 bg-white/10 text-white/50" : "border-white/15 text-white/20"}`}>
@@ -293,7 +297,7 @@ export function PeupleWizard({
                 </span>
                 <span className="text-[11px] uppercase tracking-widest font-medium hidden sm:block">{s.label}</span>
               </button>
-              {i < 2 && <div className={`w-12 h-px mx-3 transition-colors ${step > s.num ? "bg-white/30" : "bg-white/10"}`} />}
+              {i < STEPS.length - 1 && <div className={`w-12 h-px mx-3 transition-colors ${step > s.num ? "bg-white/30" : "bg-white/10"}`} />}
             </div>
           ))}
         </div>
@@ -489,6 +493,40 @@ export function PeupleWizard({
             </div>
           </div>
         )}
+
+        {/* ETAPE 4: RÉCAPITULATIF */}
+        {step === 4 && (
+          <WizardRecap isEditing={isEditing}>
+            <RecapSection title="Identité" onEdit={() => setStep(1)}>
+              <RecapGrid>
+                <RecapField label="Nom" value={nom.trim()} />
+                <RecapVisibility campaignId={campaignId} isPrivate={isPrivate} />
+                <RecapImage src={imagePreview} />
+                <RecapField label="Description" value={description.trim()} multiline wide />
+                <RecapField label="Histoire & Lore" value={lore.trim()} multiline wide />
+              </RecapGrid>
+            </RecapSection>
+
+            <RecapSection title="Physiologie" onEdit={() => setStep(2)}>
+              <RecapGrid>
+                <RecapField label="Modificateurs de caractéristiques" value={data.caracteristiques} wide />
+                <RecapField label="Âge de départ" value={data.age} />
+                <RecapField label="Espérance de vie" value={data.esperance} />
+                <RecapField label="Taille moyenne" value={data.taille} />
+                <RecapField label="Poids moyen" value={data.poids} />
+                <RecapField label="Traits innés" value={data.traits} multiline wide />
+              </RecapGrid>
+            </RecapSection>
+
+            <RecapSection title="Voie raciale" onEdit={() => setStep(3)}>
+              <p className="text-[14px] text-white font-medium">
+                {voieNom.trim() || `Voie des ${nom.trim()}s`}
+                {!voieNom.trim() && <span className="text-[11px] text-white/40 font-light italic"> (nom par défaut)</span>}
+              </p>
+              <RecapRangs rangs={rangs} />
+            </RecapSection>
+          </WizardRecap>
+        )}
       </div>
 
       {/* FOOTER */}
@@ -515,15 +553,15 @@ export function PeupleWizard({
           )}
         </div>
 
-        {step < 3 ? (
-          <button onClick={() => { if (step === 1 && !nom) alert("Le nom du peuple est requis."); else setStep(step + 1); }}
+        {step < STEPS.length ? (
+          <button onClick={() => { if (!nom.trim()) alert("Le nom du peuple est requis."); else setStep(step + 1); }}
             className="flex items-center gap-2 px-6 py-2.5 bg-[#29206A]/60 hover:bg-[#29206A]/80 border border-[#E3CCCD]/25 hover:border-[#E3CCCD]/50 rounded-xl text-white text-[13px] transition-all active:scale-95">
             Suivant <ArrowRight className="w-3.5 h-3.5" />
           </button>
         ) : (
           <button onClick={handleSubmit} disabled={isSubmitting}
             className="flex items-center gap-2 px-6 py-2.5 bg-[#E3CCCD]/10 hover:bg-[#E3CCCD]/20 border border-[#E3CCCD]/40 hover:border-[#E3CCCD]/70 rounded-xl text-[#E3CCCD] text-[13px] transition-all active:scale-95 disabled:opacity-40">
-            <Save className="w-3.5 h-3.5" /> {isSubmitting ? "Sauvegarde..." : isEditing ? "Enregistrer les modifications" : "Enregistrer le Peuple"}
+            <Save className="w-3.5 h-3.5" /> {isSubmitting ? "Sauvegarde..." : isEditing ? "Confirmer les modifications" : "Confirmer et créer le Peuple"}
           </button>
         )}
       </div>

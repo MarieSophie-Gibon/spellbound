@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useEquipementWizardData } from "@/hooks/systems/cof/compendium/useEquipementWizardData";
 import type { EquipementPropriete } from "@/types/compendium";
+import { RecapField, RecapGrid, RecapImage, RecapSection, WizardRecap, RecapVisibility } from "@/components/compendium/cof/WizardRecap";
 
 // --- Types ---
 
@@ -339,8 +340,11 @@ export default function EquipementWizard({
 
   };
 
-  const STEPS = [{ num: 1, label: "Identité" }];
-  const maxStep = 1;
+  const STEPS = [
+    { num: 1, label: "Identité" },
+    { num: 2, label: "Récapitulatif" },
+  ];
+  const maxStep = STEPS.length;
 
   return (
     <ModalLayout>
@@ -472,6 +476,44 @@ export default function EquipementWizard({
 
           </div>
         )}
+
+        {/* STEP 2 – Récapitulatif */}
+        {step === 2 && (
+          <div className="py-4">
+            <WizardRecap isEditing={isEditing}>
+              <RecapSection title="Objet" onEdit={() => setStep(1)}>
+                <RecapGrid>
+                  <RecapField label="Nom" value={nom.trim()} />
+                  <RecapField label="Prix" value={prix.trim()} />
+                  {(selectedType === "arme_contact" || selectedType === "arme_distance") && (
+                    <>
+                      <RecapField label="Dégâts (DM)" value={dm.trim()} />
+                      <RecapField label="Type de DM" value={typeDeDm} />
+                      <RecapField label="Catégorie" value={categorie} />
+                      {selectedType === "arme_distance" && <RecapField label="Portée" value={portee.trim()} />}
+                      <RecapField label="Notes" value={notes.trim()} multiline wide />
+                    </>
+                  )}
+                  {selectedType === "armure" && (
+                    <>
+                      <RecapField label="Bonus de DEF" value={bonusDef.trim()} />
+                      <RecapField label="AGI Max" value={agiMax.trim()} />
+                    </>
+                  )}
+                  {selectedType === "equipement" && (
+                    <>
+                      <RecapField label="Catégorie" value={categorie} />
+                      <RecapField label="Rareté" value={rarete} />
+                      <RecapField label="Description" value={description.trim()} multiline wide />
+                    </>
+                  )}
+                  <RecapVisibility campaignId={campaignId} isPrivate={isPrivate} />
+                  <RecapImage src={imagePreview} />
+                </RecapGrid>
+              </RecapSection>
+            </WizardRecap>
+          </div>
+        )}
       </div>
 
       {/* FOOTER */}
@@ -534,8 +576,8 @@ export default function EquipementWizard({
             {isSubmitting
               ? "Sauvegarde..."
               : isEditing
-                ? "Enregistrer"
-                : "Créer l'objet"}
+                ? "Confirmer les modifications"
+                : "Confirmer et créer l'objet"}
           </button>
         )}
       </div>

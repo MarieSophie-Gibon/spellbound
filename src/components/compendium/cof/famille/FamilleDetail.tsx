@@ -1,17 +1,21 @@
-import { Maximize2, Minimize2, Pencil, Trash2 } from "lucide-react";
-import type { FamilleArchetype } from "@/types/compendium";
+import { ChevronRight, Maximize2, Minimize2, Pencil, Trash2, User } from "lucide-react";
+import type { Famille, FamilleArchetype } from "@/types/compendium";
 import { useIsMobile } from "@/hooks/shared/useIsMobile";
 
 interface FamilleDetailProps {
     famille: FamilleArchetype;
+    /** Profils rattachés à cette famille. */
+    profils: Famille[];
+    isLoadingProfils?: boolean;
     isFullscreen: boolean;
     readOnly?: boolean;
     onToggleFullscreen: () => void;
     onEdit: () => void;
     onDelete: () => void;
+    onSelectProfil?: (profilId: string) => void;
 }
 
-export function FamilleDetail({ famille, isFullscreen, readOnly, onToggleFullscreen, onEdit, onDelete }: FamilleDetailProps) {
+export function FamilleDetail({ famille, profils, isLoadingProfils, isFullscreen, readOnly, onToggleFullscreen, onEdit, onDelete, onSelectProfil }: FamilleDetailProps) {
     const isMobile = useIsMobile();
     const hasActions = !isMobile || !readOnly;
     const notes = famille.notes?.trim() ?? "";
@@ -69,6 +73,43 @@ export function FamilleDetail({ famille, isFullscreen, readOnly, onToggleFullscr
                         <p className="font-light text-white/85 leading-relaxed whitespace-pre-wrap">{notes}</p>
                     </div>
                 )}
+
+                {/* PROFILS RATTACHÉS */}
+                <div>
+                    <p className="text-[10px] uppercase tracking-widest text-[#E3CCCD]/60 mb-2">
+                        Profils rattachés{profils.length > 0 && ` (${profils.length})`}
+                    </p>
+                    {profils.length === 0 ? (
+                        <p className="text-[12px] text-white/35 italic px-1">
+                            {isLoadingProfils ? "Chargement des profils…" : "Aucun profil n'est rattaché à cette famille."}
+                        </p>
+                    ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {profils.map((profil) => (
+                                <button
+                                    key={profil.id}
+                                    type="button"
+                                    onClick={() => onSelectProfil?.(profil.id)}
+                                    disabled={!onSelectProfil}
+                                    className="group flex items-center gap-3 text-left px-3 py-2.5 rounded-xl border border-[#E3CCCD]/15 bg-[#1E1941]/40 hover:border-[#E3CCCD]/40 hover:bg-[#29206A]/40 transition-colors disabled:cursor-default"
+                                >
+                                    <div className="w-10 h-10 rounded-lg overflow-hidden border border-white/10 bg-white/5 flex items-center justify-center shrink-0">
+                                        {profil.image_url
+                                            ? <img src={profil.image_url} alt="" className="w-full h-full object-cover" />
+                                            : <User className="w-4 h-4 text-white/25" />}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                        <p className="text-[14px] text-white truncate">{profil.nom}</p>
+                                        {profil.description && (
+                                            <p className="text-[11px] text-white/45 font-light truncate">{profil.description}</p>
+                                        )}
+                                    </div>
+                                    {onSelectProfil && <ChevronRight className="w-4 h-4 text-white/25 group-hover:text-white/60 shrink-0 transition-colors" />}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
             </div>
         </div>
     );
