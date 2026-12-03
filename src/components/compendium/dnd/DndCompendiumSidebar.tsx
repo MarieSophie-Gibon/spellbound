@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ArrowLeft, BookOpen, ChevronDown, Plus } from "lucide-react";
+import { ArrowLeft, Award, BookOpen, ChevronDown, Compass, Gem, Plus, Sparkles, Users, type LucideIcon } from "lucide-react";
 
 function SectionPanel({ open, children }: { open: boolean; children: ReactNode }) {
   return (
@@ -9,10 +9,52 @@ function SectionPanel({ open, children }: { open: boolean; children: ReactNode }
   );
 }
 
+type DndCompendiumSection = "classes" | "races" | "origines" | "dons" | "sorts" | "objets_magiques";
+type DndSection = DndCompendiumSection | "bestiaire";
+
+interface DndSectionConfig {
+  id: DndCompendiumSection;
+  label: string;
+  emptyLabel: string;
+  createLabel: string;
+  icon: LucideIcon;
+}
+
+const DND_COMPENDIUM_SECTIONS: DndSectionConfig[] = [
+  { id: "classes", label: "Classes", emptyLabel: "Aucune classe.", createLabel: "Ajouter une Classe", icon: BookOpen },
+  { id: "races", label: "Races", emptyLabel: "Aucune race.", createLabel: "Ajouter une Race", icon: Users },
+  { id: "origines", label: "Origines", emptyLabel: "Aucune origine.", createLabel: "Ajouter une Origine", icon: Compass },
+  { id: "dons", label: "Dons", emptyLabel: "Aucun don.", createLabel: "Ajouter un Don", icon: Award },
+  { id: "sorts", label: "Sorts", emptyLabel: "Aucun sort.", createLabel: "Ajouter un Sort", icon: Sparkles },
+  { id: "objets_magiques", label: "Objets magiques", emptyLabel: "Aucun objet magique.", createLabel: "Ajouter un Objet magique", icon: Gem },
+];
+
 interface DndCompendiumSidebarProps {
   onBack: () => void;
   readOnly?: boolean;
   mode?: "compendium" | "bestiaire";
+}
+
+function SectionHeader({ label, isOpen, onToggle }: { label: string; isOpen: boolean; onToggle: () => void }) {
+  return (
+    <button
+      onClick={onToggle}
+      className={`flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg transition-all text-[12px] font-medium ${isOpen ? "text-[#E3CCCD] bg-[#29206A]/40" : "text-white/50 hover:text-white/80 hover:bg-white/5"}`}
+    >
+      <span>{label}</span>
+      <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+    </button>
+  );
+}
+
+function EmptySection({ open, label }: { open: boolean; label: string }) {
+  return (
+    <SectionPanel open={open}>
+      <div className="mt-1 space-y-0.5 ml-2 border-l border-[#E3CCCD]/20 pl-2 mb-1">
+        <div className="text-[11px] text-white/30 italic py-1.5 px-2">{label}</div>
+      </div>
+    </SectionPanel>
+  );
 }
 
 export function DndCompendiumSidebar({
@@ -21,8 +63,9 @@ export function DndCompendiumSidebar({
   mode = "compendium",
 }: DndCompendiumSidebarProps) {
   const [showMenu, setShowMenu] = useState(false);
-  const [activeSection, setActiveSection] = useState<"classes" | "races" | "bestiaire" | null>(mode === "bestiaire" ? "bestiaire" : "classes");
+  const [activeSection, setActiveSection] = useState<DndSection | null>(mode === "bestiaire" ? "bestiaire" : "classes");
   const isBestiaireMode = mode === "bestiaire";
+  const toggleSection = (section: DndSection) => setActiveSection((value) => (value === section ? null : section));
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -30,52 +73,16 @@ export function DndCompendiumSidebar({
         <div className="w-full">
           {isBestiaireMode ? (
             <>
-              <button
-                onClick={() => setActiveSection((value) => (value === "bestiaire" ? null : "bestiaire"))}
-                className={`flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg transition-all text-[12px] font-medium ${activeSection === "bestiaire" ? "text-[#E3CCCD] bg-[#29206A]/40" : "text-white/50 hover:text-white/80 hover:bg-white/5"}`}
-              >
-                <span>Créatures</span>
-                <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${activeSection === "bestiaire" ? "rotate-180" : ""}`} />
-              </button>
-              <SectionPanel open={activeSection === "bestiaire"}>
-                <div className="mt-1 space-y-0.5 ml-2 border-l border-[#E3CCCD]/20 pl-2 mb-1">
-                  <div className="text-[11px] text-white/30 italic py-1.5 px-2">Aucune créature.</div>
-                </div>
-              </SectionPanel>
+              <SectionHeader label="Créatures" isOpen={activeSection === "bestiaire"} onToggle={() => toggleSection("bestiaire")} />
+              <EmptySection open={activeSection === "bestiaire"} label="Aucune créature." />
             </>
           ) : (
-            <>
-              {/* SECTION CLASSES */}
-              <button
-                onClick={() => setActiveSection((value) => (value === "classes" ? null : "classes"))}
-                className={`flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg transition-all text-[12px] font-medium ${activeSection === "classes" ? "text-[#E3CCCD] bg-[#29206A]/40" : "text-white/50 hover:text-white/80 hover:bg-white/5"}`}
-              >
-                <span>Classes</span>
-                <span className="flex items-center gap-2">
-                  <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${activeSection === "classes" ? "rotate-180" : ""}`} />
-                </span>
-              </button>
-
-              <SectionPanel open={activeSection === "classes"}>
-                <div className="mt-1 space-y-0.5 ml-2 border-l border-[#E3CCCD]/20 pl-2 mb-1">
-                    <div className="text-[11px] text-white/30 italic py-1.5 px-2">Aucune classe.</div>
-                </div>
-              </SectionPanel>
-
-              {/* SECTION RACES */}
-              <button
-                onClick={() => setActiveSection((value) => (value === "races" ? null : "races"))}
-                className={`flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg transition-all text-[12px] font-medium ${activeSection === "races" ? "text-[#E3CCCD] bg-[#29206A]/40" : "text-white/50 hover:text-white/80 hover:bg-white/5"}`}
-              >
-                <span>Races</span>
-                <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${activeSection === "races" ? "rotate-180" : ""}`} />
-              </button>
-              <SectionPanel open={activeSection === "races"}>
-                <div className="mt-1 space-y-0.5 ml-2 border-l border-[#E3CCCD]/20 pl-2 mb-1">
-                  <div className="text-[11px] text-white/30 italic py-1.5 px-2">Aucune race.</div>
-                </div>
-              </SectionPanel>
-            </>
+            DND_COMPENDIUM_SECTIONS.map((section) => (
+              <div key={section.id}>
+                <SectionHeader label={section.label} isOpen={activeSection === section.id} onToggle={() => toggleSection(section.id)} />
+                <EmptySection open={activeSection === section.id} label={section.emptyLabel} />
+              </div>
+            ))
           )}
         </div>
       </div>
@@ -83,14 +90,27 @@ export function DndCompendiumSidebar({
       <div className="p-4 space-y-3 shrink-0 bg-black/10 border-t border-white/5 relative">
         {!readOnly && showMenu && (
           <div className="absolute bottom-27.5 left-4 right-4 bg-[#1E1941]/95 border border-[#E3CCCD]/30 rounded-xl shadow-2xl backdrop-blur-xl overflow-hidden animate-in fade-in slide-in-from-bottom-2 z-50">
-            <button
-              onClick={() => {
-                setShowMenu(false);
-              }}
-              className="w-full flex items-center gap-3 px-4 py-3 text-[13px] text-white hover:bg-white/10 transition-colors"
-            >
-              <BookOpen className="w-4 h-4 text-[#E3CCCD]" /> {isBestiaireMode ? "Ajouter une Créature" : "Ajouter une Classe"}
-            </button>
+            {isBestiaireMode ? (
+              <button
+                onClick={() => setShowMenu(false)}
+                className="w-full flex items-center gap-3 px-4 py-3 text-[13px] text-white hover:bg-white/10 transition-colors"
+              >
+                <BookOpen className="w-4 h-4 text-[#E3CCCD]" /> Ajouter une Créature
+              </button>
+            ) : (
+              DND_COMPENDIUM_SECTIONS.map(({ id, createLabel, icon: Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => {
+                    setShowMenu(false);
+                    setActiveSection(id);
+                  }}
+                  className="w-full flex items-center gap-3 px-4 py-3 text-[13px] text-white hover:bg-white/10 transition-colors"
+                >
+                  <Icon className="w-4 h-4 text-[#E3CCCD]" /> {createLabel}
+                </button>
+              ))
+            )}
           </div>
         )}
 
