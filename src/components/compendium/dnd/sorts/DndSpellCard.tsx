@@ -32,7 +32,8 @@ export function DndSpellCard({ spell, isOpen, onToggle, readOnly, onEdit, onDele
   const school = spellSchoolInfo(spell.school);
   const components = formatSpellComponents(spell.components, spell.material);
   const castingTime = castingTimeLabel(spell.casting_time) + (spell.ritual ? " ou rituel" : "");
-  const summary = [castingTime, spell.range, components.split(" (")[0]].filter(Boolean).join(" · ");
+  // Le temps d'incantation est en badge : la ligne de résumé reprend l'école à sa place.
+  const summary = [school.label, spell.range, components.split(" (")[0]].filter(Boolean).join(" · ");
   const canEdit = !readOnly && (onEdit || onDelete);
 
   return (
@@ -52,8 +53,11 @@ export function DndSpellCard({ spell, isOpen, onToggle, readOnly, onEdit, onDele
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <span className="text-[13px] text-white font-medium truncate">{spell.name}</span>
-              <span className={`text-[10px] tracking-wider px-1.5 py-0.5 rounded-full border shrink-0 ${school.color}`}>
-                {school.label}
+              <span
+                title="Temps d'incantation"
+                className="text-[10px] tracking-wider px-1.5 py-0.5 rounded-full border border-[#E3CCCD]/30 text-[#E3CCCD]/90 shrink-0"
+              >
+                {castingTimeLabel(spell.casting_time)}
               </span>
               {spell.concentration && (
                 <span

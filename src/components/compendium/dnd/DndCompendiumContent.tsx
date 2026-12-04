@@ -1,7 +1,11 @@
+import { useState } from "react";
 import { BookOpen, Loader2 } from "lucide-react";
-import type { DndSection } from "@/components/compendium/dnd/DndCompendiumSidebar";
+import type { DndCompendiumSection, DndSection } from "@/components/compendium/dnd/DndCompendiumSidebar";
 import { DndSpellList } from "@/components/compendium/dnd/sorts/DndSpellList";
-import { useDndClassOptions, useDndSpells } from "@/hooks/systems/dnd5e/compendium/useDndSpells";
+import { DndSpellWizard } from "@/components/compendium/dnd/sorts/DndSpellWizard";
+import { DeleteConfirmModal } from "@/components/compendium/cof/DeleteConfirmModal";
+import { useDeleteDndSpell, useDndClassOptions, useDndSpells } from "@/hooks/systems/dnd5e/compendium/useDndSpells";
+import type { DndSpell } from "@/types/dnd/spells";
 
 interface DndCompendiumContentProps {
   section: DndSection | null;
@@ -9,25 +13,74 @@ interface DndCompendiumContentProps {
   readOnly?: boolean;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
+  /** Création demandée depuis le menu « Peupler… » de la barre latérale. */
+  createSection?: DndCompendiumSection | null;
+  onCreateClose?: () => void;
 }
 
+/** Wizard ouvert : `null` = fermé, `"new"` = création, sinon le sort à modifier. */
+type SpellWizardState = null | "new" | DndSpell;
+
 /** Zone principale du compendium D&D 5e, selon la section ouverte dans la barre latérale. */
-export function DndCompendiumContent({ section, campaignId, readOnly, isFullscreen, onToggleFullscreen }: DndCompendiumContentProps) {
+export function DndCompendiumContent({ section, campaignId, readOnly, isFullscreen, onToggleFullscreen, createSection, onCreateClose }: DndCompendiumContentProps) {
   const isSpells = section === "sorts";
   const spellsQuery = useDndSpells(campaignId, isSpells);
   const classesQuery = useDndClassOptions(campaignId, isSpells);
+  const deleteSpell = useDeleteDndSpell();
+  const [spellWizard, setSpellWizard] = useState<SpellWizardState>(null);
+  const [spellToDelete, setSpellToDelete] = useState<DndSpell | null>(null);
+  const openSpellWizard: SpellWizardState = spellWizard ?? (createSection === "sorts" && !readOnly ? "new" : null);
+  const closeSpellWizard = () => {
+    setSpellWizard(null);
+    onCreateClose?.();
+  };
+
+  const confirmDelete = async () => {
+    if (!spellToDelete) return;
+    try {
+      await deleteSpell.mutateAsync(spellToDelete.id);
+      setSpellToDelete(null);
+    } catch (err) {
+      alert("Erreur lors de la suppression : " + (err instanceof Error ? err.message : String(err)));
+    }
+  };
 
   if (isSpells) {
     return (
-      <DndSpellList
-        spells={spellsQuery.data ?? []}
-        classOptions={classesQuery.data ?? []}
-        isLoading={spellsQuery.isLoading}
-        error={spellsQuery.error ? `Impossible de charger les sorts : ${spellsQuery.error.message}` : null}
-        readOnly={readOnly}
-        isFullscreen={isFullscreen}
-        onToggleFullscreen={onToggleFullscreen}
-      />
+      <>
+        <DndSpellList
+          spells={spellsQuery.data ?? []}
+          classOptions={classesQuery.data ?? []}
+          isLoading={spellsQuery.isLoading}
+          error={spellsQuery.error ? `Impossible de charger les sorts : ${spellsQuery.error.message}` : null}
+          readOnly={readOnly}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={onToggleFullscreen}
+          onCreate={readOnly ? undefined : () => setSpellWizard("new")}
+          onEdit={readOnly ? undefined : (spell) => setSpellWizard(spell)}
+          onDelete={readOnly ? undefined : (spell) => setSpellToDelete(spell)}
+        />
+
+        {openSpellWizard && (
+          <DndSpellWizard
+            campaignId={campaignId}
+            classOptions={classesQuery.data ?? []}
+            initialData={openSpellWizard === "new" ? undefined : openSpellWizard}
+            onClose={closeSpellWizard}
+          />
+        )}
+
+        {spellToDelete && (
+          <DeleteConfirmModal
+            name={spellToDelete.name}
+            title="Supprimer ce sort ?"
+            description={`« ${spellToDelete.name} » sera définitivement supprimé du compendium.`}
+            isDeleting={deleteSpell.isPending}
+            onConfirm={confirmDelete}
+            onCancel={() => setSpellToDelete(null)}
+          />
+        )}
+      </>
     );
   }
 

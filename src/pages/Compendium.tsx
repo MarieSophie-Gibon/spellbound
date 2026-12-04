@@ -26,7 +26,7 @@ import { useIsMobile } from "@/hooks/shared/useIsMobile";
 import { useRevealedMonstres, useToggleRevealedMonstre } from "@/hooks/campaign/useCampaigns";
 import { useCompendiumData } from "@/hooks/systems/cof/compendium/useCompendiumData";
 import { CompendiumSystemSwitcher } from "@/components/systems/CompendiumSystemSwitcher";
-import { DndCompendiumSidebar, type DndSection } from "@/components/compendium/dnd/DndCompendiumSidebar";
+import { DndCompendiumSidebar, type DndCompendiumSection, type DndSection } from "@/components/compendium/dnd/DndCompendiumSidebar";
 import { DndCompendiumContent, DndSpellsSidebarSummary } from "@/components/compendium/dnd/DndCompendiumContent";
 
 interface CompendiumProps {
@@ -50,6 +50,8 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
   const showSystemTabs = !campaignId;
   // Section ouverte du compendium D&D 5e (indépendante des sections COF)
   const [dndSection, setDndSection] = useState<DndSection | null>(isBestiaireOnly ? "bestiaire" : "classes");
+  // Section dont le wizard de création a été demandé depuis le menu « Peupler… »
+  const [dndCreateSection, setDndCreateSection] = useState<DndCompendiumSection | null>(null);
 
   // Monstres révélés aux joueurs (uniquement dans le contexte d'une campagne)
   const { data: revealedIds = [] } = useRevealedMonstres(campaignId ?? '');
@@ -407,6 +409,7 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
             activeSection={dndSection}
             onSectionChange={setDndSection}
             sectionContent={{ sorts: <DndSpellsSidebarSummary campaignId={campaignId} /> }}
+            onCreate={setDndCreateSection}
           />
         </div>
       )}
@@ -537,6 +540,8 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
                 readOnly={readOnly}
                 isFullscreen={isFullscreen}
                 onToggleFullscreen={() => setIsFullscreen((f) => !f)}
+                createSection={dndCreateSection}
+                onCreateClose={() => setDndCreateSection(null)}
               />
             }
           />

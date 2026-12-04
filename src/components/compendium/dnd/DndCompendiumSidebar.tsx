@@ -38,6 +38,8 @@ interface DndCompendiumSidebarProps {
   onSectionChange?: (section: DndSection | null) => void;
   /** Contenu à afficher sous une section à la place du message « Aucun … ». */
   sectionContent?: Partial<Record<DndCompendiumSection, ReactNode>>;
+  /** Appelé par le menu « Peupler… » : ouvre le wizard de la section (si elle en a un). */
+  onCreate?: (section: DndCompendiumSection) => void;
 }
 
 function SectionHeader({ label, isOpen, onToggle }: { label: string; isOpen: boolean; onToggle: () => void }) {
@@ -69,6 +71,7 @@ export function DndCompendiumSidebar({
   activeSection: controlledSection,
   onSectionChange,
   sectionContent,
+  onCreate,
 }: DndCompendiumSidebarProps) {
   const [showMenu, setShowMenu] = useState(false);
   const [internalSection, setInternalSection] = useState<DndSection | null>(mode === "bestiaire" ? "bestiaire" : "classes");
@@ -120,6 +123,7 @@ export function DndCompendiumSidebar({
                   onClick={() => {
                     setShowMenu(false);
                     setActiveSection(id);
+                    onCreate?.(id);
                   }}
                   className="w-full flex items-center gap-3 px-4 py-3 text-[13px] text-white hover:bg-white/10 transition-colors"
                 >

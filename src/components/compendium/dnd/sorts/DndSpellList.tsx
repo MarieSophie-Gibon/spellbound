@@ -13,7 +13,7 @@ interface DndSpellListProps {
   readOnly?: boolean;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
-  /** Branchés par le futur wizard : sans callback, le bouton correspondant est masqué. */
+  /** Sans callback, le bouton correspondant est masqué. */
   onCreate?: () => void;
   onEdit?: (spell: DndSpell) => void;
   onDelete?: (spell: DndSpell) => void;
