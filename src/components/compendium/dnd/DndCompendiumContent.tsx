@@ -3,9 +3,13 @@ import { BookOpen, Loader2 } from "lucide-react";
 import type { DndCompendiumSection, DndSection } from "@/components/compendium/dnd/DndCompendiumSidebar";
 import { DndSpellList } from "@/components/compendium/dnd/sorts/DndSpellList";
 import { DndSpellWizard } from "@/components/compendium/dnd/sorts/DndSpellWizard";
+import { DndFeatList } from "@/components/compendium/dnd/dons/DndFeatList";
+import { DndFeatWizard } from "@/components/compendium/dnd/dons/DndFeatWizard";
 import { DeleteConfirmModal } from "@/components/compendium/cof/DeleteConfirmModal";
 import { useDeleteDndSpell, useDndClassOptions, useDndSpells } from "@/hooks/systems/dnd5e/compendium/useDndSpells";
+import { useDeleteDndFeat, useDndFeats } from "@/hooks/systems/dnd5e/compendium/useDndFeats";
 import type { DndSpell } from "@/types/dnd/spells";
+import type { DndFeat } from "@/types/dnd/feats";
 
 interface DndCompendiumContentProps {
   section: DndSection | null;
@@ -18,71 +22,28 @@ interface DndCompendiumContentProps {
   onCreateClose?: () => void;
 }
 
-/** Wizard ouvert : `null` = fermé, `"new"` = création, sinon le sort à modifier. */
-type SpellWizardState = null | "new" | DndSpell;
+/** Props communes aux sections de la zone principale. */
+interface SectionProps {
+  campaignId?: string;
+  readOnly?: boolean;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
+  /** Vrai quand la barre latérale demande d'ouvrir le wizard de création de cette section. */
+  createRequested: boolean;
+  onCreateClose?: () => void;
+}
+
+/** Wizard ouvert : `null` = fermé, `"new"` = création, sinon l'élément à modifier. */
+type WizardState<T> = null | "new" | T;
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
 
 /** Zone principale du compendium D&D 5e, selon la section ouverte dans la barre latérale. */
-export function DndCompendiumContent({ section, campaignId, readOnly, isFullscreen, onToggleFullscreen, createSection, onCreateClose }: DndCompendiumContentProps) {
-  const isSpells = section === "sorts";
-  const spellsQuery = useDndSpells(campaignId, isSpells);
-  const classesQuery = useDndClassOptions(campaignId, isSpells);
-  const deleteSpell = useDeleteDndSpell();
-  const [spellWizard, setSpellWizard] = useState<SpellWizardState>(null);
-  const [spellToDelete, setSpellToDelete] = useState<DndSpell | null>(null);
-  const openSpellWizard: SpellWizardState = spellWizard ?? (createSection === "sorts" && !readOnly ? "new" : null);
-  const closeSpellWizard = () => {
-    setSpellWizard(null);
-    onCreateClose?.();
-  };
-
-  const confirmDelete = async () => {
-    if (!spellToDelete) return;
-    try {
-      await deleteSpell.mutateAsync(spellToDelete.id);
-      setSpellToDelete(null);
-    } catch (err) {
-      alert("Erreur lors de la suppression : " + (err instanceof Error ? err.message : String(err)));
-    }
-  };
-
-  if (isSpells) {
-    return (
-      <>
-        <DndSpellList
-          spells={spellsQuery.data ?? []}
-          classOptions={classesQuery.data ?? []}
-          isLoading={spellsQuery.isLoading}
-          error={spellsQuery.error ? `Impossible de charger les sorts : ${spellsQuery.error.message}` : null}
-          readOnly={readOnly}
-          isFullscreen={isFullscreen}
-          onToggleFullscreen={onToggleFullscreen}
-          onCreate={readOnly ? undefined : () => setSpellWizard("new")}
-          onEdit={readOnly ? undefined : (spell) => setSpellWizard(spell)}
-          onDelete={readOnly ? undefined : (spell) => setSpellToDelete(spell)}
-        />
-
-        {openSpellWizard && (
-          <DndSpellWizard
-            campaignId={campaignId}
-            classOptions={classesQuery.data ?? []}
-            initialData={openSpellWizard === "new" ? undefined : openSpellWizard}
-            onClose={closeSpellWizard}
-          />
-        )}
-
-        {spellToDelete && (
-          <DeleteConfirmModal
-            name={spellToDelete.name}
-            title="Supprimer ce sort ?"
-            description={`« ${spellToDelete.name} » sera définitivement supprimé du compendium.`}
-            isDeleting={deleteSpell.isPending}
-            onConfirm={confirmDelete}
-            onCancel={() => setSpellToDelete(null)}
-          />
-        )}
-      </>
-    );
-  }
+export function DndCompendiumContent({ section, createSection, ...rest }: DndCompendiumContentProps) {
+  if (section === "sorts") return <DndSpellsSection {...rest} createRequested={createSection === "sorts"} />;
+  if (section === "dons") return <DndFeatsSection {...rest} createRequested={createSection === "dons"} />;
 
   return (
     <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
@@ -93,9 +54,126 @@ export function DndCompendiumContent({ section, campaignId, readOnly, isFullscre
   );
 }
 
-/** Résumé affiché sous « Sorts » dans la barre latérale (la liste complète est dans la zone principale). */
-export function DndSpellsSidebarSummary({ campaignId }: { campaignId?: string }) {
-  const { data, isLoading } = useDndSpells(campaignId);
+// ── Sorts ──────────────────────────────────────────────────────────────
+
+function DndSpellsSection({ campaignId, readOnly, isFullscreen, onToggleFullscreen, createRequested, onCreateClose }: SectionProps) {
+  const spellsQuery = useDndSpells(campaignId);
+  const classesQuery = useDndClassOptions(campaignId);
+  const deleteSpell = useDeleteDndSpell();
+  const [wizard, setWizard] = useState<WizardState<DndSpell>>(null);
+  const [toDelete, setToDelete] = useState<DndSpell | null>(null);
+  const openWizard = wizard ?? (createRequested && !readOnly ? "new" : null);
+  const closeWizard = () => {
+    setWizard(null);
+    onCreateClose?.();
+  };
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    try {
+      await deleteSpell.mutateAsync(toDelete.id);
+      setToDelete(null);
+    } catch (err) {
+      alert("Erreur lors de la suppression : " + errorMessage(err));
+    }
+  };
+
+  return (
+    <>
+      <DndSpellList
+        spells={spellsQuery.data ?? []}
+        classOptions={classesQuery.data ?? []}
+        isLoading={spellsQuery.isLoading}
+        error={spellsQuery.error ? `Impossible de charger les sorts : ${spellsQuery.error.message}` : null}
+        readOnly={readOnly}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={onToggleFullscreen}
+        onCreate={readOnly ? undefined : () => setWizard("new")}
+        onEdit={readOnly ? undefined : (spell) => setWizard(spell)}
+        onDelete={readOnly ? undefined : (spell) => setToDelete(spell)}
+      />
+
+      {openWizard && (
+        <DndSpellWizard
+          campaignId={campaignId}
+          classOptions={classesQuery.data ?? []}
+          initialData={openWizard === "new" ? undefined : openWizard}
+          onClose={closeWizard}
+        />
+      )}
+
+      {toDelete && (
+        <DeleteConfirmModal
+          name={toDelete.name}
+          title="Supprimer ce sort ?"
+          description={`« ${toDelete.name} » sera définitivement supprimé du compendium.`}
+          isDeleting={deleteSpell.isPending}
+          onConfirm={confirmDelete}
+          onCancel={() => setToDelete(null)}
+        />
+      )}
+    </>
+  );
+}
+
+// ── Dons ───────────────────────────────────────────────────────────────
+
+function DndFeatsSection({ campaignId, readOnly, isFullscreen, onToggleFullscreen, createRequested, onCreateClose }: SectionProps) {
+  const featsQuery = useDndFeats(campaignId);
+  const deleteFeat = useDeleteDndFeat();
+  const [wizard, setWizard] = useState<WizardState<DndFeat>>(null);
+  const [toDelete, setToDelete] = useState<DndFeat | null>(null);
+  const openWizard = wizard ?? (createRequested && !readOnly ? "new" : null);
+  const closeWizard = () => {
+    setWizard(null);
+    onCreateClose?.();
+  };
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    try {
+      await deleteFeat.mutateAsync(toDelete.id);
+      setToDelete(null);
+    } catch (err) {
+      alert("Erreur lors de la suppression : " + errorMessage(err));
+    }
+  };
+
+  return (
+    <>
+      <DndFeatList
+        feats={featsQuery.data ?? []}
+        isLoading={featsQuery.isLoading}
+        error={featsQuery.error ? `Impossible de charger les dons : ${featsQuery.error.message}` : null}
+        readOnly={readOnly}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={onToggleFullscreen}
+        onCreate={readOnly ? undefined : () => setWizard("new")}
+        onEdit={readOnly ? undefined : (feat) => setWizard(feat)}
+        onDelete={readOnly ? undefined : (feat) => setToDelete(feat)}
+      />
+
+      {openWizard && (
+        <DndFeatWizard campaignId={campaignId} initialData={openWizard === "new" ? undefined : openWizard} onClose={closeWizard} />
+      )}
+
+      {toDelete && (
+        <DeleteConfirmModal
+          name={toDelete.name}
+          title="Supprimer ce don ?"
+          description={`« ${toDelete.name} » sera définitivement supprimé du compendium.`}
+          isDeleting={deleteFeat.isPending}
+          onConfirm={confirmDelete}
+          onCancel={() => setToDelete(null)}
+        />
+      )}
+    </>
+  );
+}
+
+// ── Résumés de la barre latérale ───────────────────────────────────────
+
+function SidebarCount({ count, isLoading, singular, plural, empty }: { count: number; isLoading: boolean; singular: string; plural: string; empty: string }) {
   if (isLoading) {
     return (
       <div className="flex items-center gap-2 py-1.5 px-2 text-white/40 text-[11px]">
@@ -103,10 +181,21 @@ export function DndSpellsSidebarSummary({ campaignId }: { campaignId?: string })
       </div>
     );
   }
-  const count = data?.length ?? 0;
   return (
     <div className="text-[11px] text-white/45 py-1.5 px-2">
-      {count === 0 ? <span className="italic text-white/30">Aucun sort.</span> : `${count} sort${count > 1 ? "s" : ""} · liste et filtres à droite`}
+      {count === 0 ? <span className="italic text-white/30">{empty}</span> : `${count} ${count > 1 ? plural : singular} · liste et filtres à droite`}
     </div>
   );
+}
+
+/** Résumé affiché sous « Sorts » dans la barre latérale (la liste complète est dans la zone principale). */
+export function DndSpellsSidebarSummary({ campaignId }: { campaignId?: string }) {
+  const { data, isLoading } = useDndSpells(campaignId);
+  return <SidebarCount count={data?.length ?? 0} isLoading={isLoading} singular="sort" plural="sorts" empty="Aucun sort." />;
+}
+
+/** Résumé affiché sous « Dons » dans la barre latérale. */
+export function DndFeatsSidebarSummary({ campaignId }: { campaignId?: string }) {
+  const { data, isLoading } = useDndFeats(campaignId);
+  return <SidebarCount count={data?.length ?? 0} isLoading={isLoading} singular="don" plural="dons" empty="Aucun don." />;
 }
