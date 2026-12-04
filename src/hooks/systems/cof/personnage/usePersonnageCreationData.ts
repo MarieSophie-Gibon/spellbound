@@ -122,66 +122,49 @@ export function usePersonnageCreationData() {
         }));
       },
 
+      /**
+       * Importe un PJ d'une autre campagne (fonction serveur import_character) : la copie
+       * emporte son inventaire et ses familiers, et les éléments du compendium propres à
+       * l'ancienne campagne (peuple, profil, voies, armes…) sont recopiés dans la nouvelle.
+       * Elle ne dépend donc plus de la campagne d'origine, même si celle-ci est supprimée.
+       */
       async clonePjWithInventory(payload: {
         campaignId: string;
         finalUserId: string | null;
         finalName: string;
-        source: any;
+        source: { id: string };
       }) {
-        const { data: newPJData, error } = await supabase
-          .from("pj")
-          .insert({
-            campaign_id: payload.campaignId,
-            user_id: payload.finalUserId,
-            name: payload.finalName,
-            image_url: payload.source.image_url,
-            peuple_id: payload.source.peuple_id,
-            profils_id: payload.source.profils_id,
-            stats: payload.source.stats,
-            pathways: payload.source.pathways,
-            inventory: payload.source.inventory,
-          })
-          .select();
+        const { data: newId, error } = await supabase.rpc("import_character", {
+          p_kind: "pj",
+          p_source_id: payload.source.id,
+          p_target_campaign: payload.campaignId,
+          p_name: payload.finalName,
+          p_user_id: payload.finalUserId,
+        });
         if (error) throw error;
 
-        const newPJId = newPJData?.[0]?.id;
-        if (newPJId) {
-          const { data: oldItems } = await supabase
-            .from("pj_inventaire")
-            .select("item_type, item_id, nom_custom, description_custom, qte, is_equipped")
-            .eq("pj_id", payload.source.id);
-          if (oldItems && oldItems.length > 0) {
-            await supabase.from("pj_inventaire").insert(
-              oldItems.map((item) => ({ ...item, pj_id: newPJId }))
-            );
-          }
-        }
-
-        return newPJData ?? [];
+        const { data, error: readError } = await supabase.from("pj").select("id, name, image_url").eq("id", newId as string);
+        if (readError) throw readError;
+        return data ?? [];
       },
 
+      /** Importe un PNJ d'une autre campagne, avec les mêmes garanties que clonePjWithInventory. */
       async clonePnjWithInventory(payload: {
         campaignId: string;
         finalName: string;
-        source: any;
+        source: { id: string };
       }) {
-        const { data: newPNJData, error } = await supabase
-          .from("pnj")
-          .insert({
-            campaign_id: payload.campaignId,
-            name: payload.finalName,
-            image_url: payload.source.image_url,
-            peuple_id: payload.source.peuple_id,
-            profils_id: payload.source.profils_id,
-            stats: payload.source.stats,
-            pathways: payload.source.pathways,
-            inventory: payload.source.inventory,
-          })
-          .select();
+        const { data: newId, error } = await supabase.rpc("import_character", {
+          p_kind: "pnj",
+          p_source_id: payload.source.id,
+          p_target_campaign: payload.campaignId,
+          p_name: payload.finalName,
+        });
         if (error) throw error;
 
-        // L'inventaire des PNJ (inventory.items) est copié avec la colonne inventory ci-dessus.
-        return newPNJData ?? [];
+        const { data, error: readError } = await supabase.from("pnj").select("id, name, image_url").eq("id", newId as string);
+        if (readError) throw readError;
+        return data ?? [];
       },
 
       async uploadCompendiumImage(pathPrefix: string, file: File) {

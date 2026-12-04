@@ -12,6 +12,9 @@ const hooks = vi.hoisted(() => ({
   send: { mutate: vi.fn(), isPending: false, isSuccess: false, error: null as Error | null },
 }));
 
+// Le store d'authentification crée le client Supabase au chargement : sans .env (CI), il faut le simuler.
+vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+
 vi.mock("@/hooks/core/admin/useRoleRequests", () => ({
   useMyRoleRequest: () => hooks.request,
   useSendRoleRequest: () => hooks.send,

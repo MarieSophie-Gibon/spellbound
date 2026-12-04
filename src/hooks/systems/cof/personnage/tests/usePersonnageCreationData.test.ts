@@ -14,6 +14,7 @@ const mockState = vi.hoisted(() => ({
     ilike: [] as Array<{ table: string; column: string; value: string }>,
     storageUpload: [] as Array<{ bucket: string; path: string; options?: unknown }>,
     storagePublicUrl: [] as Array<{ bucket: string; path: string }>,
+    rpc: [] as Array<{ fn: string; args: unknown }>,
   },
   auth: {
     getUser: vi.fn(),
@@ -102,6 +103,11 @@ vi.mock("@/lib/supabase", () => {
       auth: {
         getUser: (...args: unknown[]) => mockState.auth.getUser(...args),
       },
+      rpc: async (fn: string, args: unknown) => {
+        mockState.calls.rpc.push({ fn, args });
+        const result = dequeueResponse(`rpc:${fn}`, "call");
+        return { data: result.data ?? null, error: result.error ?? null };
+      },
       from: (table: string) => {
         mockState.calls.from.push(table);
         return makeQuery(table);
@@ -135,6 +141,7 @@ describe("usePersonnageCreationData", () => {
     mockState.calls.ilike = [];
     mockState.calls.storageUpload = [];
     mockState.calls.storagePublicUrl = [];
+    mockState.calls.rpc = [];
     mockState.auth.getUser.mockReset();
     mockState.auth.getUser.mockResolvedValue({ data: { user: { id: "u-1" } } });
   });
@@ -176,39 +183,49 @@ describe("usePersonnageCreationData", () => {
     });
   });
 
-  it("clonePjWithInventory cree le pj et copie son inventaire", async () => {
-    queueResponse("pj:insertSelect", {
-      data: [{ id: "new-pj-1" }],
-      error: null,
-    });
-    queueResponse("pj_inventaire:select", {
-      data: [{ item_type: "armure", item_id: 12, nom_custom: "Armure" }],
-      error: null,
-    });
-    queueResponse("pj_inventaire:insert", { data: null, error: null });
+  it("clonePjWithInventory passe par l'import serveur et renvoie le nouveau PJ", async () => {
+    queueResponse("rpc:import_character:call", { data: "new-pj-1", error: null });
+    queueResponse("pj:select", { data: [{ id: "new-pj-1", name: "Elyra", image_url: null }], error: null });
 
     const { result } = renderHook(() => usePersonnageCreationData());
     const created = await result.current.clonePjWithInventory({
       campaignId: "c-new",
       finalUserId: "u-9",
       finalName: "Elyra",
-      source: {
-        id: "old-pj",
-        image_url: null,
-        peuple_id: "peuple1",
-        profils_id: "profil1",
-        stats: { niveau: 3 },
-        pathways: [],
-        inventory: {},
-      },
+      source: { id: "old-pj" },
     });
 
-    expect(created).toEqual([{ id: "new-pj-1" }]);
-    const inventaireInsert = mockState.calls.insert.find((c) => c.table === "pj_inventaire" && Array.isArray(c.payload));
-    expect(inventaireInsert).toBeTruthy();
-    expect(inventaireInsert?.payload).toEqual([
-      { item_type: "armure", item_id: 12, nom_custom: "Armure", pj_id: "new-pj-1" },
+    expect(mockState.calls.rpc).toEqual([
+      {
+        fn: "import_character",
+        args: { p_kind: "pj", p_source_id: "old-pj", p_target_campaign: "c-new", p_name: "Elyra", p_user_id: "u-9" },
+      },
     ]);
+    expect(created).toEqual([{ id: "new-pj-1", name: "Elyra", image_url: null }]);
+    // Plus aucune copie côté client : tout se fait dans la transaction serveur.
+    expect(mockState.calls.insert).toEqual([]);
+  });
+
+  it("clonePnjWithInventory passe par l'import serveur", async () => {
+    queueResponse("rpc:import_character:call", { data: "new-pnj-1", error: null });
+    queueResponse("pnj:select", { data: [{ id: "new-pnj-1", name: "Garde", image_url: null }], error: null });
+
+    const { result } = renderHook(() => usePersonnageCreationData());
+    const created = await result.current.clonePnjWithInventory({ campaignId: "c-new", finalName: "Garde", source: { id: "old-pnj" } });
+
+    expect(mockState.calls.rpc[0]).toEqual({
+      fn: "import_character",
+      args: { p_kind: "pnj", p_source_id: "old-pnj", p_target_campaign: "c-new", p_name: "Garde" },
+    });
+    expect(created[0]?.id).toBe("new-pnj-1");
+  });
+
+  it("relaie le refus du serveur", async () => {
+    queueResponse("rpc:import_character:call", { data: null, error: { message: "Seul le MJ peut importer un PNJ." } });
+    const { result } = renderHook(() => usePersonnageCreationData());
+    await expect(
+      result.current.clonePnjWithInventory({ campaignId: "c-new", finalName: "Garde", source: { id: "old-pnj" } }),
+    ).rejects.toMatchObject({ message: "Seul le MJ peut importer un PNJ." });
   });
 
   it("uploadCompendiumImage upload puis retourne l URL publique", async () => {

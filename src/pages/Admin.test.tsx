@@ -9,6 +9,9 @@ const user = (id: string, pseudo: string, email: string) => ({
   id, pseudo, email, role: null, imageUrl: null, createdAt: "2026-12-01", requestedAt: null, requestMessage: null,
 });
 
+// Le store d'authentification crée le client Supabase au chargement : sans .env (CI), il faut le simuler.
+vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+
 vi.mock("@/hooks/shared/useIsMobile", () => ({ useIsMobile: () => false }));
 
 vi.mock("@/hooks/core/admin/useRoleRequests", () => ({
