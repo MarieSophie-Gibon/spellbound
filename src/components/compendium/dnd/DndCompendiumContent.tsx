@@ -14,6 +14,10 @@ import { DndBackgroundWizard } from "@/components/compendium/dnd/historiques/Dnd
 import type { DndSpell } from "@/types/dnd/spells";
 import type { DndFeat } from "@/types/dnd/feats";
 import type { DndBackground } from "@/types/dnd/backgrounds";
+import { useDeleteDndEquipment, useDndEquipment } from "@/hooks/systems/dnd5e/compendium/useDndEquipment";
+import { DndEquipmentList } from "@/components/compendium/dnd/equipements/DndEquipmentList";
+import { DndEquipmentWizard } from "@/components/compendium/dnd/equipements/DndEquipmentWizard";
+import type { DndEquipment, DndEquipmentKind } from "@/types/dnd/equipment";
 
 interface DndCompendiumContentProps {
   section: DndSection | null;
@@ -49,6 +53,7 @@ export function DndCompendiumContent({ section, createSection, ...rest }: DndCom
   if (section === "sorts") return <DndSpellsSection {...rest} createRequested={createSection === "sorts"} />;
   if (section === "dons") return <DndFeatsSection {...rest} createRequested={createSection === "dons"} />;
   if (section === "historiques") return <DndBackgroundsSection {...rest} createRequested={createSection === "historiques"} />;
+  if (section === "equipements") return <DndEquipmentSection {...rest} createRequested={createSection === "equipements"} />;
 
   return (
     <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
@@ -238,6 +243,72 @@ function DndBackgroundsSection({ campaignId, readOnly, isFullscreen, onToggleFul
   );
 }
 
+// ── Équipements ────────────────────────────────────────────────────────
+
+function DndEquipmentSection({ campaignId, readOnly, isFullscreen, onToggleFullscreen, createRequested, onCreateClose }: SectionProps) {
+  const equipmentQuery = useDndEquipment(campaignId);
+  const deleteEquipment = useDeleteDndEquipment();
+  // Onglet affiché : c'est aussi le type proposé à la création.
+  const [kind, setKind] = useState<DndEquipmentKind>("arme");
+  const [wizard, setWizard] = useState<WizardState<DndEquipment>>(null);
+  const [toDelete, setToDelete] = useState<DndEquipment | null>(null);
+  const openWizard = wizard ?? (createRequested && !readOnly ? "new" : null);
+  const closeWizard = () => {
+    setWizard(null);
+    onCreateClose?.();
+  };
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    try {
+      await deleteEquipment.mutateAsync(toDelete.id);
+      setToDelete(null);
+    } catch (err) {
+      alert("Erreur lors de la suppression : " + errorMessage(err));
+    }
+  };
+
+  return (
+    <>
+      <DndEquipmentList
+        items={equipmentQuery.data ?? []}
+        kind={kind}
+        onKindChange={setKind}
+        isLoading={equipmentQuery.isLoading}
+        error={equipmentQuery.error ? `Impossible de charger les équipements : ${equipmentQuery.error.message}` : null}
+        readOnly={readOnly}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={onToggleFullscreen}
+        onCreate={readOnly ? undefined : () => setWizard("new")}
+        onEdit={readOnly ? undefined : (item) => setWizard(item)}
+        onDelete={readOnly ? undefined : (item) => setToDelete(item)}
+      />
+
+      {openWizard && (
+        <DndEquipmentWizard
+          campaignId={campaignId}
+          defaultKind={kind}
+          initialData={openWizard === "new" ? undefined : openWizard}
+          // Affiche l'onglet du type enregistré (il a pu être changé dans le wizard).
+          onSuccess={(_, savedKind) => setKind(savedKind)}
+          onClose={closeWizard}
+        />
+      )}
+
+      {toDelete && (
+        <DeleteConfirmModal
+          name={toDelete.name}
+          title="Supprimer cet équipement ?"
+          description={`« ${toDelete.name} » sera définitivement supprimé du compendium.`}
+          isDeleting={deleteEquipment.isPending}
+          onConfirm={confirmDelete}
+          onCancel={() => setToDelete(null)}
+        />
+      )}
+    </>
+  );
+}
+
 // ── Résumés de la barre latérale ───────────────────────────────────────
 
 function SidebarCount({ count, isLoading, singular, plural, empty }: { count: number; isLoading: boolean; singular: string; plural: string; empty: string }) {
@@ -271,4 +342,10 @@ export function DndFeatsSidebarSummary({ campaignId }: { campaignId?: string }) 
 export function DndBackgroundsSidebarSummary({ campaignId }: { campaignId?: string }) {
   const { data, isLoading } = useDndBackgrounds(campaignId);
   return <SidebarCount count={data?.length ?? 0} isLoading={isLoading} singular="historique" plural="historiques" empty="Aucun historique." />;
+}
+
+/** Résumé affiché sous « Équipements » dans la barre latérale. */
+export function DndEquipmentSidebarSummary({ campaignId }: { campaignId?: string }) {
+  const { data, isLoading } = useDndEquipment(campaignId);
+  return <SidebarCount count={data?.length ?? 0} isLoading={isLoading} singular="équipement" plural="équipements" empty="Aucun équipement." />;
 }
