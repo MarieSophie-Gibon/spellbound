@@ -27,7 +27,7 @@ import { useRevealedMonstres, useToggleRevealedMonstre } from "@/hooks/campaign/
 import { useCompendiumData } from "@/hooks/systems/cof/compendium/useCompendiumData";
 import { CompendiumSystemSwitcher } from "@/components/systems/CompendiumSystemSwitcher";
 import { DndCompendiumSidebar, type DndCompendiumSection, type DndSection } from "@/components/compendium/dnd/DndCompendiumSidebar";
-import { DndCompendiumContent, DndSpellsSidebarSummary } from "@/components/compendium/dnd/DndCompendiumContent";
+import { DndCompendiumContent, DndFeatsSidebarSummary, DndSpellsSidebarSummary } from "@/components/compendium/dnd/DndCompendiumContent";
 
 interface CompendiumProps {
   onBack: () => void;
@@ -408,7 +408,10 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
             mode={isBestiaireOnly ? "bestiaire" : "compendium"}
             activeSection={dndSection}
             onSectionChange={setDndSection}
-            sectionContent={{ sorts: <DndSpellsSidebarSummary campaignId={campaignId} /> }}
+            sectionContent={{
+              sorts: <DndSpellsSidebarSummary campaignId={campaignId} />,
+              dons: <DndFeatsSidebarSummary campaignId={campaignId} />,
+            }}
             onCreate={setDndCreateSection}
           />
         </div>
