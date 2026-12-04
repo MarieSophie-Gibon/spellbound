@@ -52,7 +52,7 @@ describe("DndSpellPicker", () => {
     await userEvent.click(screen.getByRole("option", { name: "Projectile magique" }));
     expect(screen.getByTestId("value").textContent).toBe("projectile");
 
-    await userEvent.click(screen.getByRole("button", { name: "Retirer le sort" }));
+    await userEvent.click(screen.getByRole("button", { name: "Retirer : Sort lié" }));
     expect(screen.getByTestId("value").textContent).toBe("aucun");
   });
 });
