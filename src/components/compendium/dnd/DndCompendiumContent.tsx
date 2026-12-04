@@ -8,8 +8,12 @@ import { DndFeatWizard } from "@/components/compendium/dnd/dons/DndFeatWizard";
 import { DeleteConfirmModal } from "@/components/compendium/cof/DeleteConfirmModal";
 import { useDeleteDndSpell, useDndClassOptions, useDndSpells } from "@/hooks/systems/dnd5e/compendium/useDndSpells";
 import { useDeleteDndFeat, useDndFeats } from "@/hooks/systems/dnd5e/compendium/useDndFeats";
+import { useDeleteDndBackground, useDndBackgrounds } from "@/hooks/systems/dnd5e/compendium/useDndBackgrounds";
+import { DndBackgroundList } from "@/components/compendium/dnd/historiques/DndBackgroundList";
+import { DndBackgroundWizard } from "@/components/compendium/dnd/historiques/DndBackgroundWizard";
 import type { DndSpell } from "@/types/dnd/spells";
 import type { DndFeat } from "@/types/dnd/feats";
+import type { DndBackground } from "@/types/dnd/backgrounds";
 
 interface DndCompendiumContentProps {
   section: DndSection | null;
@@ -44,6 +48,7 @@ function errorMessage(err: unknown): string {
 export function DndCompendiumContent({ section, createSection, ...rest }: DndCompendiumContentProps) {
   if (section === "sorts") return <DndSpellsSection {...rest} createRequested={createSection === "sorts"} />;
   if (section === "dons") return <DndFeatsSection {...rest} createRequested={createSection === "dons"} />;
+  if (section === "historiques") return <DndBackgroundsSection {...rest} createRequested={createSection === "historiques"} />;
 
   return (
     <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
@@ -171,6 +176,68 @@ function DndFeatsSection({ campaignId, readOnly, isFullscreen, onToggleFullscree
   );
 }
 
+// ── Historiques ────────────────────────────────────────────────────────
+
+function DndBackgroundsSection({ campaignId, readOnly, isFullscreen, onToggleFullscreen, createRequested, onCreateClose }: SectionProps) {
+  const backgroundsQuery = useDndBackgrounds(campaignId);
+  const featsQuery = useDndFeats(campaignId);
+  const deleteBackground = useDeleteDndBackground();
+  const [wizard, setWizard] = useState<WizardState<DndBackground>>(null);
+  const [toDelete, setToDelete] = useState<DndBackground | null>(null);
+  const openWizard = wizard ?? (createRequested && !readOnly ? "new" : null);
+  const closeWizard = () => {
+    setWizard(null);
+    onCreateClose?.();
+  };
+  const originFeats = (featsQuery.data ?? []).filter((f) => f.category === "origine").map((f) => ({ id: f.id, name: f.name }));
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    try {
+      await deleteBackground.mutateAsync(toDelete.id);
+      setToDelete(null);
+    } catch (err) {
+      alert("Erreur lors de la suppression : " + errorMessage(err));
+    }
+  };
+
+  return (
+    <>
+      <DndBackgroundList
+        backgrounds={backgroundsQuery.data ?? []}
+        isLoading={backgroundsQuery.isLoading}
+        error={backgroundsQuery.error ? `Impossible de charger les historiques : ${backgroundsQuery.error.message}` : null}
+        readOnly={readOnly}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={onToggleFullscreen}
+        onCreate={readOnly ? undefined : () => setWizard("new")}
+        onEdit={readOnly ? undefined : (background) => setWizard(background)}
+        onDelete={readOnly ? undefined : (background) => setToDelete(background)}
+      />
+
+      {openWizard && (
+        <DndBackgroundWizard
+          campaignId={campaignId}
+          originFeats={originFeats}
+          initialData={openWizard === "new" ? undefined : openWizard}
+          onClose={closeWizard}
+        />
+      )}
+
+      {toDelete && (
+        <DeleteConfirmModal
+          name={toDelete.name}
+          title="Supprimer cet historique ?"
+          description={`« ${toDelete.name} » sera définitivement supprimé du compendium.`}
+          isDeleting={deleteBackground.isPending}
+          onConfirm={confirmDelete}
+          onCancel={() => setToDelete(null)}
+        />
+      )}
+    </>
+  );
+}
+
 // ── Résumés de la barre latérale ───────────────────────────────────────
 
 function SidebarCount({ count, isLoading, singular, plural, empty }: { count: number; isLoading: boolean; singular: string; plural: string; empty: string }) {
@@ -198,4 +265,10 @@ export function DndSpellsSidebarSummary({ campaignId }: { campaignId?: string })
 export function DndFeatsSidebarSummary({ campaignId }: { campaignId?: string }) {
   const { data, isLoading } = useDndFeats(campaignId);
   return <SidebarCount count={data?.length ?? 0} isLoading={isLoading} singular="don" plural="dons" empty="Aucun don." />;
+}
+
+/** Résumé affiché sous « Historiques » dans la barre latérale. */
+export function DndBackgroundsSidebarSummary({ campaignId }: { campaignId?: string }) {
+  const { data, isLoading } = useDndBackgrounds(campaignId);
+  return <SidebarCount count={data?.length ?? 0} isLoading={isLoading} singular="historique" plural="historiques" empty="Aucun historique." />;
 }

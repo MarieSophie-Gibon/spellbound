@@ -9,7 +9,7 @@ function SectionPanel({ open, children }: { open: boolean; children: ReactNode }
   );
 }
 
-export type DndCompendiumSection = "classes" | "races" | "origines" | "dons" | "sorts" | "objets_magiques";
+export type DndCompendiumSection = "classes" | "races" | "historiques" | "dons" | "sorts" | "objets_magiques";
 export type DndSection = DndCompendiumSection | "bestiaire";
 
 interface DndSectionConfig {
@@ -23,7 +23,7 @@ interface DndSectionConfig {
 const DND_COMPENDIUM_SECTIONS: DndSectionConfig[] = [
   { id: "classes", label: "Classes", emptyLabel: "Aucune classe.", createLabel: "Ajouter une Classe", icon: BookOpen },
   { id: "races", label: "Races", emptyLabel: "Aucune race.", createLabel: "Ajouter une Race", icon: Users },
-  { id: "origines", label: "Origines", emptyLabel: "Aucune origine.", createLabel: "Ajouter une Origine", icon: Compass },
+  { id: "historiques", label: "Historiques", emptyLabel: "Aucun historique.", createLabel: "Ajouter un Historique", icon: Compass },
   { id: "dons", label: "Dons", emptyLabel: "Aucun don.", createLabel: "Ajouter un Don", icon: Award },
   { id: "sorts", label: "Sorts", emptyLabel: "Aucun sort.", createLabel: "Ajouter un Sort", icon: Sparkles },
   { id: "objets_magiques", label: "Objets magiques", emptyLabel: "Aucun objet magique.", createLabel: "Ajouter un Objet magique", icon: Gem },

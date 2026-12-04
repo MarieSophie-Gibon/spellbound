@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
+import { FilterChip as Chip, FilterGroup as Group } from "@/components/compendium/dnd/DndFilterChips";
+import { TRI_STATE_OPTIONS, toggleValue } from "@/components/compendium/dnd/dndFilterUtils";
 import type { DndSpellClassRef, DndSpellFilters } from "@/types/dnd/spells";
 import { DND_CASTING_TIMES, DND_SPELL_LEVELS, DND_SPELL_SCHOOLS, countActiveSpellFilters } from "@/types/dnd/spells";
 
@@ -11,41 +12,6 @@ interface DndSpellFiltersPanelProps {
   sourceOptions: string[];
 }
 
-const TRI_STATE_OPTIONS = [
-  ["all", "Tous"],
-  ["yes", "Oui"],
-  ["no", "Non"],
-] as const;
-
-function toggleValue<T>(list: T[], value: T): T[] {
-  return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
-}
-
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`px-2 py-0.5 rounded-full border text-[11px] transition-colors ${
-        active
-          ? "border-[#E3CCCD]/60 bg-[#29206A]/70 text-[#E3CCCD]"
-          : "border-white/12 text-white/50 hover:text-white/80 hover:border-white/25"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Group({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <p className="text-[9px] uppercase tracking-widest text-[#E3CCCD]/55">{label}</p>
-      <div className="flex flex-wrap gap-1.5">{children}</div>
-    </div>
-  );
-}
 
 export function DndSpellFiltersPanel({ filters, onChange, onReset, classOptions, sourceOptions }: DndSpellFiltersPanelProps) {
   const set = <K extends keyof DndSpellFilters>(key: K, value: DndSpellFilters[K]) => onChange({ ...filters, [key]: value });

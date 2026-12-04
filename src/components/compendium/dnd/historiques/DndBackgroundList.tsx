@@ -1,0 +1,248 @@
+import { useMemo, useState } from "react";
+import { ChevronsDownUp, Compass, Loader2, Maximize2, Minimize2, Plus, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
+import { FilterChip, FilterGroup } from "@/components/compendium/dnd/DndFilterChips";
+import { toggleValue } from "@/components/compendium/dnd/dndFilterUtils";
+import { DndBackgroundCard } from "@/components/compendium/dnd/historiques/DndBackgroundCard";
+import type { DndBackground, DndBackgroundFilters } from "@/types/dnd/backgrounds";
+import {
+  DND_ABILITIES,
+  DND_SKILLS,
+  countActiveBackgroundFilters,
+  createEmptyBackgroundFilters,
+  filterBackgrounds,
+  listBackgroundSources,
+} from "@/types/dnd/backgrounds";
+import { DND_ABILITY_LABELS } from "@/types/dnd/spells";
+
+interface DndBackgroundListProps {
+  backgrounds: DndBackground[];
+  isLoading?: boolean;
+  error?: string | null;
+  readOnly?: boolean;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
+  /** Sans callback, le bouton correspondant est masqué. */
+  onCreate?: () => void;
+  onEdit?: (background: DndBackground) => void;
+  onDelete?: (background: DndBackground) => void;
+}
+
+function BackgroundFiltersPanel({
+  filters,
+  onChange,
+  onReset,
+  sourceOptions,
+}: {
+  filters: DndBackgroundFilters;
+  onChange: (filters: DndBackgroundFilters) => void;
+  onReset: () => void;
+  sourceOptions: string[];
+}) {
+  const set = <K extends keyof DndBackgroundFilters>(key: K, value: DndBackgroundFilters[K]) => onChange({ ...filters, [key]: value });
+  return (
+    <div className="rounded-xl border border-[#E3CCCD]/15 bg-black/15 p-3 space-y-3">
+      <FilterGroup label="Caractéristique">
+        {DND_ABILITIES.map((a) => (
+          <FilterChip key={a} title={DND_ABILITY_LABELS[a]} active={filters.abilities.includes(a)} onClick={() => set("abilities", toggleValue(filters.abilities, a))}>
+            {a}
+          </FilterChip>
+        ))}
+      </FilterGroup>
+
+      <FilterGroup label="Compétence">
+        {DND_SKILLS.map((s) => (
+          <FilterChip key={s.value} active={filters.skills.includes(s.value)} onClick={() => set("skills", toggleValue(filters.skills, s.value))}>
+            {s.label}
+          </FilterChip>
+        ))}
+      </FilterGroup>
+
+      {sourceOptions.length > 0 && (
+        <FilterGroup label="Source">
+          {sourceOptions.map((source) => (
+            <FilterChip key={source} active={filters.sources.includes(source)} onClick={() => set("sources", toggleValue(filters.sources, source))}>
+              {source}
+            </FilterChip>
+          ))}
+        </FilterGroup>
+      )}
+
+      {countActiveBackgroundFilters({ ...filters, search: "" }) > 0 && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={onReset}
+            className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-white/50 hover:text-white hover:bg-white/5 transition-colors"
+          >
+            <RotateCcw className="w-3 h-3" /> Réinitialiser les filtres
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function DndBackgroundList({
+  backgrounds,
+  isLoading,
+  error,
+  readOnly,
+  isFullscreen,
+  onToggleFullscreen,
+  onCreate,
+  onEdit,
+  onDelete,
+}: DndBackgroundListProps) {
+  const [filters, setFilters] = useState(createEmptyBackgroundFilters);
+  const [showFilters, setShowFilters] = useState(false);
+  const [openIds, setOpenIds] = useState<Set<string>>(() => new Set());
+
+  const sourceOptions = useMemo(() => listBackgroundSources(backgrounds), [backgrounds]);
+  const visible = useMemo(() => filterBackgrounds(backgrounds, filters), [backgrounds, filters]);
+  const activeFilterCount = countActiveBackgroundFilters({ ...filters, search: "" });
+  const toggleOpen = (id: string) =>
+    setOpenIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  return (
+    <div className="flex-1 flex flex-col h-full min-h-0 p-3 md:p-5 overflow-y-auto scrollbar-thin scrollbar-thumb-white/10">
+      {/* HEADER */}
+      <div className="flex items-center justify-between gap-3 border-b border-[#E3CCCD]/20 pb-3 mb-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <Compass className="w-5 h-5 text-[#E3CCCD]/60 shrink-0" />
+          <h1 className="font-serif text-xl md:text-2xl text-white tracking-wider truncate">Historiques</h1>
+          <span className="text-[11px] text-white/40 shrink-0 tabular-nums">
+            {visible.length !== backgrounds.length ? `${visible.length} / ` : ""}
+            {backgrounds.length} historique{backgrounds.length !== 1 ? "s" : ""}
+          </span>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          {!readOnly && onCreate && (
+            <button
+              type="button"
+              onClick={onCreate}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#E3CCCD]/30 bg-[#29206A]/40 text-[12px] text-white hover:bg-white/10 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" /> Ajouter
+            </button>
+          )}
+          {onToggleFullscreen && (
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              aria-label={isFullscreen ? "Quitter le plein écran" : "Plein écran"}
+              className="hidden md:block p-1.5 text-white/60 hover:text-white hover:bg-white/10 rounded-full transition-colors"
+            >
+              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* RECHERCHE + FILTRES */}
+      <div className="space-y-2 mb-3 shrink-0">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-white/35" />
+            <input
+              value={filters.search}
+              onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
+              placeholder="Rechercher un historique ou un don…"
+              className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-black/20 border border-white/10 text-[12px] text-white placeholder:text-white/30 focus:outline-none focus:border-[#E3CCCD]/40"
+            />
+            {filters.search && (
+              <button
+                type="button"
+                onClick={() => setFilters((f) => ({ ...f, search: "" }))}
+                aria-label="Effacer la recherche"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-white/35 hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowFilters((v) => !v)}
+            aria-expanded={showFilters}
+            className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[12px] transition-colors ${
+              showFilters || activeFilterCount > 0
+                ? "border-[#E3CCCD]/50 bg-[#29206A]/60 text-[#E3CCCD]"
+                : "border-white/10 text-white/60 hover:text-white hover:bg-white/5"
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" /> Filtres
+            {activeFilterCount > 0 && (
+              <span className="min-w-4 h-4 px-1 rounded-full bg-amber-300 text-[#1E1941] text-[9px] font-bold leading-4 text-center">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+          {openIds.size > 0 && (
+            <button
+              type="button"
+              onClick={() => setOpenIds(new Set())}
+              title="Tout replier"
+              aria-label="Tout replier"
+              className="p-1.5 rounded-lg border border-white/10 text-white/50 hover:text-white hover:bg-white/5 transition-colors"
+            >
+              <ChevronsDownUp className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {showFilters && (
+          <BackgroundFiltersPanel
+            filters={filters}
+            onChange={setFilters}
+            onReset={() => setFilters((f) => ({ ...createEmptyBackgroundFilters(), search: f.search }))}
+            sourceOptions={sourceOptions}
+          />
+        )}
+      </div>
+
+      {/* LISTE */}
+      {isLoading ? (
+        <div className="flex items-center gap-2 py-6 justify-center text-white/40 text-[12px]">
+          <Loader2 className="w-4 h-4 animate-spin" /> Chargement des historiques…
+        </div>
+      ) : error ? (
+        <p className="py-6 text-center text-[12px] text-red-300">{error}</p>
+      ) : backgrounds.length === 0 ? (
+        <div className="flex-1 flex flex-col items-center justify-center text-center opacity-50 py-10">
+          <Compass className="w-10 h-10 text-[#E3CCCD]/20 mb-3" />
+          <p className="text-[13px] text-white/40 italic">Aucun historique dans le compendium.</p>
+        </div>
+      ) : visible.length === 0 ? (
+        <div className="py-10 text-center space-y-2">
+          <p className="text-[13px] text-white/40 italic">Aucun historique ne correspond aux filtres.</p>
+          <button
+            type="button"
+            onClick={() => setFilters(createEmptyBackgroundFilters())}
+            className="text-[12px] text-[#E3CCCD]/80 hover:text-[#E3CCCD] underline underline-offset-2"
+          >
+            Réinitialiser la recherche et les filtres
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          {visible.map((background) => (
+            <DndBackgroundCard
+              key={background.id}
+              background={background}
+              isOpen={openIds.has(background.id)}
+              onToggle={() => toggleOpen(background.id)}
+              readOnly={readOnly}
+              onEdit={onEdit}
+              onDelete={onDelete}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
