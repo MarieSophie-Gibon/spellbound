@@ -411,24 +411,15 @@ export function useCampaignProgress(campaignId: string) {
   return useQuery({
     queryKey: ['campaignProgress', campaignId],
     queryFn: async (): Promise<CampaignProgress> => {
-      const { data: scenarios } = await supabase
-        .from('scenarios')
-        .select('id')
-        .eq('campaign_id', campaignId)
+      // Les scénarios sont réservés au MJ / co-MJ : les joueurs n'obtiennent que les compteurs.
+      const { data } = await supabase.rpc('campaign_progress', { target_campaign_id: campaignId })
+      const row = (data as Array<{ total_scenarios: number; total_chapitres: number; completed_chapitres: number }> | null)?.[0]
 
-      const totalScenarios = scenarios?.length ?? 0
-      if (totalScenarios === 0) return { totalChapitres: 0, completedChapitres: 0, totalScenarios: 0 }
-
-      const scenarioIds = scenarios!.map((s) => s.id)
-      const { data: chapitres } = await supabase
-        .from('chapitres')
-        .select('id, completed')
-        .in('scenario_id', scenarioIds)
-
-      const totalChapitres = chapitres?.length ?? 0
-      const completedChapitres = chapitres?.filter((c) => c.completed).length ?? 0
-
-      return { totalChapitres, completedChapitres, totalScenarios }
+      return {
+        totalScenarios: row?.total_scenarios ?? 0,
+        totalChapitres: row?.total_chapitres ?? 0,
+        completedChapitres: row?.completed_chapitres ?? 0,
+      }
     },
   })
 }

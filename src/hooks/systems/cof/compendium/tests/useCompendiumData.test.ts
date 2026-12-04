@@ -102,7 +102,7 @@ describe("useCompendiumData", () => {
   });
 
   it("mappe correctement la table de suppression equipement", async () => {
-    queueTableResponse("armes_distance", { data: null, error: null });
+    queueTableResponse("armes_distance", { data: [{ id: "eq-42" }], error: null });
 
     const { result } = renderHook(() => useCompendiumData());
     await result.current.deleteEquipement("arme_distance", "eq-42");
@@ -113,6 +113,13 @@ describe("useCompendiumData", () => {
       column: "id",
       value: "eq-42",
     });
+  });
+
+  it("signale une suppression refusée par les droits (aucune ligne supprimée)", async () => {
+    queueTableResponse("bestiaire", { data: [], error: null });
+
+    const { result } = renderHook(() => useCompendiumData());
+    await expect(result.current.deleteMonstre("m-1")).rejects.toThrow("vous ne pouvez supprimer que vos propres ajouts");
   });
 
   it("hydrate famille_nom sur fetchVoiesPrestige", async () => {

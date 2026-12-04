@@ -5,6 +5,7 @@ import { Login } from "@/components/auth/Login";
 import { SideNav } from "@/components/layout/SideNav";
 import { SideNavMobile } from "@/components/layout/SideNavMobile";
 import { Footer } from "@/components/layout/Footer";
+import { ContactAdminDialog } from "@/components/layout/ContactAdminDialog";
 import { CampaignProgressBar } from "@/components/campaign/CampaignProgressBar";
 
 import type { Campaign } from "@/hooks/campaign/useCampaigns";
@@ -30,6 +31,7 @@ const Battlemaps = lazy(() => import("@/pages/Battlemaps").then((m) => ({ defaul
 const Combat = lazy(() => import("@/pages/Combat").then((m) => ({ default: m.Combat })));
 const Scenarios = lazy(() => import("@/pages/Scenarios").then((m) => ({ default: m.Scenarios })));
 const PlayerView = lazy(() => import("@/pages/PlayerView").then((m) => ({ default: m.PlayerView })));
+const Admin = lazy(() => import("@/pages/Admin").then((m) => ({ default: m.Admin })));
 
 
 function App() {
@@ -38,8 +40,7 @@ function App() {
   const isBattlemapRoute = location.pathname === "/battlemap";
   const isLobbyRoute = location.pathname === "/";
 
-  const { session, isLoading, isPasswordRecovery, initializeAuth, isSuperAdmin } = useAuthStore();
-  const isGlobalEditor = isSuperAdmin;
+  const { session, isLoading, isPasswordRecovery, initializeAuth, isGlobalEditor } = useAuthStore();
 const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
     const saved = localStorage.getItem("spellbound_active_campaign");
     if (saved) {
@@ -286,7 +287,8 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
                     key={`campaign-compendium-${activeCampaign?.id ?? "none"}`}
                     campaignId={activeCampaign?.id}
                     campaignSystem={activeCampaign?.system ?? 'COF'}
-                    readOnly={isMobile || !canManageActiveCampaign}
+                    // Compendium de campagne : MJ, co-MJ et joueurs y écrivent (suppression de leurs ajouts seulement).
+                    readOnly={isMobile || !activeCampaign}
                     isOwner={canManageActiveCampaign}
                     onBack={() => navigate("/campaign")}
                   />
@@ -381,6 +383,12 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
                   )
                 }
               />
+              {/* ADMINISTRATION — super admin uniquement (attribution du rôle rédacteur) */}
+              <Route
+                path="/admin"
+                // Le rôle est résolu en arrière-plan : la page affiche elle-même « accès réservé » (et la base refuse de toute façon).
+                element={<Admin onBack={() => navigate("/")} />}
+              />
               {/* Redirect unknown routes to / */}
               <Route path="*" element={<Navigate to="/" />} />
             </Routes>
@@ -428,6 +436,9 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
           />
         </div>
       )}
+
+      {/* Fenêtre « Écrire au super admin » (menu profil, suppression refusée…) */}
+      {session && <ContactAdminDialog />}
 
       {editingCampaign && (
         <CreateCampaign

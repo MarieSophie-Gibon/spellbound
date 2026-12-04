@@ -251,6 +251,9 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
     setIsFullscreen(false);
   };
 
+  // Message affiché dans la fenêtre de confirmation quand une suppression échoue (droits insuffisants, etc.).
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   const handleDelete = async () => {
     if (!selectedPeuple) return;
     setIsDeleting(true);
@@ -260,6 +263,8 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
       setShowDeleteConfirm(false);
       setIsFullscreen(false);
       fetchPeuples();
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : String(error));
     } finally {
       setIsDeleting(false);
     }
@@ -305,6 +310,8 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
       setShowDeleteMonsterConfirm(false);
       setIsFullscreen(false);
       fetchMonstres();
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : String(error));
     } finally {
       setIsDeletingMonster(false);
     }
@@ -318,6 +325,8 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
       setDeletingEquipement(null);
       setShowDeleteObjetConfirm(false);
       fetchEquipements();
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : String(error));
     } finally {
       setIsDeletingObjet(false);
     }
@@ -332,6 +341,8 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
       setShowDeleteFamilleConfirm(false);
       setIsFullscreen(false);
       fetchProfils();
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : String(error));
     } finally {
       setIsDeletingFamille(false);
     }
@@ -346,6 +357,8 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
       setShowDeleteFamilleArchetypeConfirm(false);
       setIsFullscreen(false);
       fetchFamillesArchetypes();
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : String(error));
     } finally {
       setIsDeletingFamilleArchetype(false);
     }
@@ -360,6 +373,8 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
       setShowDeleteVoiePrestigeConfirm(false);
       setIsFullscreen(false);
       fetchVoiesPrestige();
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : String(error));
     } finally {
       setIsDeletingVoiePrestige(false);
     }
@@ -677,8 +692,9 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
         <DeleteConfirmModal
           name={selectedPeuple.nom}
           isDeleting={isDeleting}
+          error={deleteError}
           onConfirm={handleDelete}
-          onCancel={() => setShowDeleteConfirm(false)}
+          onCancel={() => { setShowDeleteConfirm(false); setDeleteError(null); }}
         />
       )}
 
@@ -686,8 +702,9 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
         <DeleteConfirmModal
           name={selectedProfil.nom}
           isDeleting={isDeletingFamille}
+          error={deleteError}
           onConfirm={handleDeleteFamille}
-          onCancel={() => setShowDeleteFamilleConfirm(false)}
+          onCancel={() => { setShowDeleteFamilleConfirm(false); setDeleteError(null); }}
         />
       )}
 
@@ -695,8 +712,9 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
         <DeleteConfirmModal
           name={selectedFamilleArchetype.nom}
           isDeleting={isDeletingFamilleArchetype}
+          error={deleteError}
           onConfirm={handleDeleteFamilleArchetype}
-          onCancel={() => setShowDeleteFamilleArchetypeConfirm(false)}
+          onCancel={() => { setShowDeleteFamilleArchetypeConfirm(false); setDeleteError(null); }}
         />
       )}
 
@@ -789,8 +807,9 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
         <DeleteConfirmModal
           name={selectedMonstre.nom}
           isDeleting={isDeletingMonster}
+          error={deleteError}
           onConfirm={handleDeleteMonstre}
-          onCancel={() => setShowDeleteMonsterConfirm(false)}
+          onCancel={() => { setShowDeleteMonsterConfirm(false); setDeleteError(null); }}
         />
       )}
 
@@ -820,8 +839,9 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
         <DeleteConfirmModal
           name={deletingEquipement.nom}
           isDeleting={isDeletingObjet}
+          error={deleteError}
           onConfirm={handleDeleteObjet}
-          onCancel={() => setShowDeleteObjetConfirm(false)}
+          onCancel={() => { setShowDeleteObjetConfirm(false); setDeleteError(null); }}
         />
       )}
 
@@ -839,8 +859,9 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
         <DeleteConfirmModal
           name={selectedVoiePrestige.nom}
           isDeleting={isDeletingVoiePrestige}
+          error={deleteError}
           onConfirm={handleDeleteVoiePrestige}
-          onCancel={() => setShowDeleteVoiePrestigeConfirm(false)}
+          onCancel={() => { setShowDeleteVoiePrestigeConfirm(false); setDeleteError(null); }}
         />
       )}
     </>

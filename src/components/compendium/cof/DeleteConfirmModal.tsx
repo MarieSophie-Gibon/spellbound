@@ -1,5 +1,7 @@
 import { createPortal } from "react-dom";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Mail } from "lucide-react";
+import { useAuthStore } from "@/stores/useAuthStore";
+import { useContactAdminStore } from "@/stores/useContactAdminStore";
 
 interface DeleteConfirmModalProps {
   name: string;
@@ -8,9 +10,13 @@ interface DeleteConfirmModalProps {
   onCancel: () => void;
   title?: string;
   description?: string;
+  /** Erreur de la dernière tentative (suppression refusée, par exemple). */
+  error?: string | null;
 }
 
-export function DeleteConfirmModal({ name, isDeleting, onConfirm, onCancel, title, description }: DeleteConfirmModalProps) {
+export function DeleteConfirmModal({ name, isDeleting, onConfirm, onCancel, title, description, error }: DeleteConfirmModalProps) {
+  const isSuperAdmin = useAuthStore((s) => s.isSuperAdmin);
+  const openContactAdmin = useContactAdminStore((s) => s.open);
   return createPortal(
     <div className="fixed inset-0 z-9999 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="bg-[#1E1941]/95 border border-[#ff6b6b]/30 rounded-2xl shadow-2xl p-8 max-w-sm w-full flex flex-col items-center gap-5 animate-in zoom-in-95 duration-200">
@@ -25,6 +31,23 @@ export function DeleteConfirmModal({ name, isDeleting, onConfirm, onCancel, titl
             )}
           </p>
         </div>
+        {error && (
+          <div className="flex flex-col items-center gap-2">
+            <p role="alert" className="text-[12px] text-[#ff6b6b] text-center leading-snug">{error}</p>
+            {!isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  onCancel();
+                  openContactAdmin(`Suppression de « ${name} » refusée : ${error}`);
+                }}
+                className="inline-flex items-center gap-1.5 text-[12px] text-[#E3CCCD]/80 hover:text-[#E3CCCD] underline underline-offset-2"
+              >
+                <Mail className="w-3.5 h-3.5" /> Écrire au super admin
+              </button>
+            )}
+          </div>
+        )}
         <div className="flex gap-3 w-full">
           <button
             onClick={onCancel}

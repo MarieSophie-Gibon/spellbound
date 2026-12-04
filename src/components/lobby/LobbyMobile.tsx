@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Loader2, LogOut, Pencil, Plus, Ticket, Trash2, User, UserStar } from "lucide-react";
 import type { Campaign } from "@/hooks/campaign/useCampaigns";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { ProfileRoleMenuItems } from "@/components/layout/ProfileRoleMenuItems";
 import { useProfile } from "@/hooks/core/personnage/useProfile";
 import { useLobbyData } from "@/hooks/core/lobby/useLobbyData";
 import { Button } from "@/components/ui/button";
@@ -141,6 +142,7 @@ export function LobbyMobile({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52 bg-[#1E1941]/95 backdrop-blur-xl border-[#E3CCCD]/20 text-slate-200 rounded-xl">
               <div className="px-2 py-1.5 text-[11px] text-white/60 truncate">{displayName}</div>
+              <ProfileRoleMenuItems />
               <DropdownMenuItem onClick={openEditProfile} className="cursor-pointer hover:bg-white/10 text-xs focus:bg-white/10 flex items-center gap-2">
                 <Pencil className="w-3.5 h-3.5 text-white/50" />
                 Editer le profil
