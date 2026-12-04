@@ -16,7 +16,7 @@ import {
 } from "@/types/dnd/species";
 
 function passive(title: string, description = ""): DndSpeciesTrait {
-  return { title, description, level: 1, activation: "passif", uses: null, recovery: null, spell_id: null, options: [] };
+  return { title, description, level: 1, activation: "passif", uses: null, recovery: null, spell_id: null, resource_cost: null, effects: [], options: [] };
 }
 
 function species(overrides: Partial<DndSpecies>): DndSpecies {
@@ -82,7 +82,7 @@ describe("brouillon", () => {
       description: null,
       sizes: ["P", "M"],
       speed_m: 10.5,
-      traits: [{ title: "Ruse gnome", description: "Avantage", level: 1, activation: "passif", uses: null, recovery: null, spell_id: null, options: [] }],
+      traits: [{ title: "Ruse gnome", description: "Avantage", level: 1, activation: "passif", uses: null, recovery: null, spell_id: null, resource_cost: null, effects: [], options: [] }],
       source_book: null,
     });
   });
@@ -107,9 +107,9 @@ describe("traits passifs et actifs", () => {
       ],
     }).traits;
     expect(traits).toEqual([
-      { title: "Souffle", description: "", level: 1, activation: "actif", uses: 2, recovery: "repos_long", spell_id: null, options: [] },
-      { title: "Vol draconique", description: "", level: 1, activation: "actif", uses: "maitrise", recovery: "repos_court", spell_id: null, options: [] },
-      { title: "Résistance", description: "", level: 1, activation: "passif", uses: null, recovery: null, spell_id: null, options: [] },
+      { title: "Souffle", description: "", level: 1, activation: "actif", uses: 2, recovery: "repos_long", spell_id: null, resource_cost: null, effects: [], options: [] },
+      { title: "Vol draconique", description: "", level: 1, activation: "actif", uses: "maitrise", recovery: "repos_court", spell_id: null, resource_cost: null, effects: [], options: [] },
+      { title: "Résistance", description: "", level: 1, activation: "passif", uses: null, recovery: null, spell_id: null, resource_cost: null, effects: [], options: [] },
     ]);
   });
 
@@ -126,7 +126,7 @@ describe("traits passifs et actifs", () => {
   it("lit l'ancien format sans activation comme passif et corrige les valeurs inconnues", () => {
     expect(parseSpeciesTraits([{ title: "Vision", description: "18 m" }])).toEqual([passive("Vision", "18 m")]);
     expect(parseSpeciesTraits([{ title: "Souffle", activation: "actif", uses: 0, recovery: "aube" }])).toEqual([
-      { title: "Souffle", description: "", level: 1, activation: "actif", uses: 1, recovery: "repos_long", spell_id: null, options: [] },
+      { title: "Souffle", description: "", level: 1, activation: "actif", uses: 1, recovery: "repos_long", spell_id: null, resource_cost: null, effects: [], options: [] },
     ]);
   });
 
@@ -139,7 +139,7 @@ describe("traits passifs et actifs", () => {
   });
 
   it("aller-retour d'un trait actif dans le brouillon", () => {
-    const draft = speciesToDraft(species({ name: "Drakéide", traits: [{ title: "Vol", description: "", level: 1, activation: "actif", uses: "maitrise", recovery: "repos_long", spell_id: null, options: [] }] }));
+    const draft = speciesToDraft(species({ name: "Drakéide", traits: [{ title: "Vol", description: "", level: 1, activation: "actif", uses: "maitrise", recovery: "repos_long", spell_id: null, resource_cost: null, effects: [], options: [] }] }));
     expect(draft.traits[0]).toMatchObject({ activation: "actif", usesMode: "maitrise", recovery: "repos_long" });
     expect(speciesDraftToPayload(draft).traits[0]).toMatchObject({ uses: "maitrise" });
   });

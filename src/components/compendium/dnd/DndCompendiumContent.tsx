@@ -22,6 +22,16 @@ import { useDeleteDndSpecies, useDndSpecies } from "@/hooks/systems/dnd5e/compen
 import { DndSpeciesDetail } from "@/components/compendium/dnd/especes/DndSpeciesDetail";
 import { DndSpeciesWizard } from "@/components/compendium/dnd/especes/DndSpeciesWizard";
 import type { DndSpecies } from "@/types/dnd/species";
+import {
+  useDeleteDndClass,
+  useDeleteDndSubclass,
+  useDndClasses,
+  useDndSubclasses,
+} from "@/hooks/systems/dnd5e/compendium/useDndClasses";
+import { DndClassDetail } from "@/components/compendium/dnd/classes/DndClassDetail";
+import { DndClassWizard } from "@/components/compendium/dnd/classes/DndClassWizard";
+import { DndSubclassWizard } from "@/components/compendium/dnd/classes/DndSubclassWizard";
+import type { DndClass, DndSubclass } from "@/types/dnd/classes";
 
 interface DndCompendiumContentProps {
   section: DndSection | null;
@@ -35,6 +45,9 @@ interface DndCompendiumContentProps {
   /** Espèce affichée (choisie dans la barre latérale). */
   selectedSpeciesId?: string | null;
   onSelectSpecies?: (id: string | null) => void;
+  /** Classe affichée (choisie dans la barre latérale). */
+  selectedClassId?: string | null;
+  onSelectClass?: (id: string | null) => void;
 }
 
 /** Props communes aux sections de la zone principale. */
@@ -56,7 +69,18 @@ function errorMessage(err: unknown): string {
 }
 
 /** Zone principale du compendium D&D 5e, selon la section ouverte dans la barre latérale. */
-export function DndCompendiumContent({ section, createSection, selectedSpeciesId, onSelectSpecies, ...rest }: DndCompendiumContentProps) {
+export function DndCompendiumContent({
+  section,
+  createSection,
+  selectedSpeciesId,
+  onSelectSpecies,
+  selectedClassId,
+  onSelectClass,
+  ...rest
+}: DndCompendiumContentProps) {
+  if (section === "classes") {
+    return <DndClassesSection {...rest} createRequested={createSection === "classes"} selectedId={selectedClassId} onSelect={onSelectClass} />;
+  }
   if (section === "especes") {
     return <DndSpeciesSection {...rest} createRequested={createSection === "especes"} selectedId={selectedSpeciesId} onSelect={onSelectSpecies} />;
   }
@@ -71,6 +95,155 @@ export function DndCompendiumContent({ section, createSection, selectedSpeciesId
       <h2 className="font-serif text-2xl text-white tracking-widest uppercase mb-3 leading-none">Compendium</h2>
       <p className="text-[13px] text-white/50 font-light max-w-sm">Sélectionnez une catégorie.</p>
     </div>
+  );
+}
+
+// ── Classes ────────────────────────────────────────────────────────────
+
+/** Wizard de sous-classe ouvert : création ou modification. */
+type SubclassWizardState = null | "new" | DndSubclass;
+
+function DndClassesSection({
+  campaignId,
+  readOnly,
+  isFullscreen,
+  onToggleFullscreen,
+  createRequested,
+  onCreateClose,
+  selectedId,
+  onSelect,
+}: SectionProps & { selectedId?: string | null; onSelect?: (id: string | null) => void }) {
+  const classesQuery = useDndClasses(campaignId);
+  // Sorts accordés par les aptitudes, équipements de départ.
+  const spellsQuery = useDndSpells(campaignId);
+  const equipmentQuery = useDndEquipment(campaignId);
+  const deleteClass = useDeleteDndClass();
+  const deleteSubclass = useDeleteDndSubclass();
+  const [wizard, setWizard] = useState<WizardState<DndClass>>(null);
+  const [toDelete, setToDelete] = useState<DndClass | null>(null);
+  const [subclassWizard, setSubclassWizard] = useState<SubclassWizardState>(null);
+  const [subclassToDelete, setSubclassToDelete] = useState<DndSubclass | null>(null);
+  const openWizard = wizard ?? (createRequested && !readOnly ? "new" : null);
+  const closeWizard = () => {
+    setWizard(null);
+    onCreateClose?.();
+  };
+  const classes = classesQuery.data ?? [];
+  const selected = classes.find((c) => c.id === selectedId) ?? null;
+  const subclassesQuery = useDndSubclasses(selected?.id ?? null, campaignId);
+  const equipment = equipmentQuery.data ?? [];
+  const equipmentNames = new Map(equipment.map((e) => [e.id, e.name]));
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    try {
+      await deleteClass.mutateAsync(toDelete.id);
+      if (toDelete.id === selectedId) onSelect?.(null);
+      setToDelete(null);
+    } catch (err) {
+      alert("Erreur lors de la suppression : " + errorMessage(err));
+    }
+  };
+
+  const confirmDeleteSubclass = async () => {
+    if (!subclassToDelete) return;
+    try {
+      await deleteSubclass.mutateAsync(subclassToDelete.id);
+      setSubclassToDelete(null);
+    } catch (err) {
+      alert("Erreur lors de la suppression : " + errorMessage(err));
+    }
+  };
+
+  return (
+    <>
+      {selected ? (
+        <DndClassDetail
+          key={selected.id}
+          cls={selected}
+          spells={spellsQuery.data}
+          equipmentNames={equipmentNames}
+          subclasses={subclassesQuery.data}
+          subclassesLoading={subclassesQuery.isLoading}
+          isFullscreen={isFullscreen}
+          readOnly={readOnly}
+          onToggleFullscreen={onToggleFullscreen}
+          onEdit={readOnly ? undefined : () => setWizard(selected)}
+          onDelete={readOnly ? undefined : () => setToDelete(selected)}
+          onAddSubclass={readOnly ? undefined : () => setSubclassWizard("new")}
+          onEditSubclass={readOnly ? undefined : setSubclassWizard}
+          onDeleteSubclass={readOnly ? undefined : setSubclassToDelete}
+        />
+      ) : (
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+          <BookOpen className="w-16 h-16 text-[#E3CCCD]/20 mb-6" />
+          <h2 className="font-serif text-2xl text-white tracking-widest uppercase mb-3 leading-none">Classes</h2>
+          {classesQuery.isLoading ? (
+            <p className="flex items-center gap-2 text-[13px] text-white/50 font-light">
+              <Loader2 className="w-4 h-4 animate-spin" /> Chargement des classes…
+            </p>
+          ) : classesQuery.error ? (
+            <p className="text-[13px] text-red-300 max-w-sm">Impossible de charger les classes : {classesQuery.error.message}</p>
+          ) : (
+            <p className="text-[13px] text-white/50 font-light max-w-sm">
+              {classes.length ? "Sélectionnez une classe dans la liste." : "Aucune classe dans le compendium."}
+            </p>
+          )}
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => setWizard("new")}
+              className="mt-5 flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3CCCD]/30 bg-[#29206A]/40 text-[12px] text-white hover:bg-white/10 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" /> Ajouter une Classe
+            </button>
+          )}
+        </div>
+      )}
+
+      {openWizard && (
+        <DndClassWizard
+          campaignId={campaignId}
+          initialData={openWizard === "new" ? undefined : openWizard}
+          onSuccess={(id) => onSelect?.(id)}
+          spellOptions={spellsQuery.data ?? []}
+          equipment={equipment}
+          onClose={closeWizard}
+        />
+      )}
+
+      {subclassWizard && selected && (
+        <DndSubclassWizard
+          parentClass={selected}
+          campaignId={campaignId}
+          initialData={subclassWizard === "new" ? undefined : subclassWizard}
+          spellOptions={spellsQuery.data ?? []}
+          onClose={() => setSubclassWizard(null)}
+        />
+      )}
+
+      {toDelete && (
+        <DeleteConfirmModal
+          name={toDelete.name}
+          title="Supprimer cette classe ?"
+          description={`« ${toDelete.name} » sera définitivement supprimée du compendium, avec ses sous-classes.`}
+          isDeleting={deleteClass.isPending}
+          onConfirm={confirmDelete}
+          onCancel={() => setToDelete(null)}
+        />
+      )}
+
+      {subclassToDelete && (
+        <DeleteConfirmModal
+          name={subclassToDelete.name}
+          title="Supprimer cette sous-classe ?"
+          description={`« ${subclassToDelete.name} » sera définitivement supprimée du compendium.`}
+          isDeleting={deleteSubclass.isPending}
+          onConfirm={confirmDeleteSubclass}
+          onCancel={() => setSubclassToDelete(null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -436,30 +609,59 @@ function SidebarCount({ count, isLoading, singular, plural, empty }: { count: nu
   );
 }
 
-/** Liste des espèces sous « Espèces » dans la barre latérale (comme les peuples COF). */
-export function DndSpeciesSidebarList({ campaignId, selectedId, onSelect }: { campaignId?: string; selectedId?: string | null; onSelect: (id: string) => void }) {
-  const { data, isLoading } = useDndSpecies(campaignId);
-  if (isLoading || !data?.length) return <SidebarCount count={0} isLoading={isLoading} singular="espèce" plural="espèces" empty="Aucune espèce." />;
+interface SidebarListProps {
+  campaignId?: string;
+  selectedId?: string | null;
+  onSelect: (id: string) => void;
+}
+
+/** Éléments listés sous leur catégorie dans la barre latérale (comme les peuples COF). */
+function SidebarItemList({
+  items,
+  isLoading,
+  selectedId,
+  onSelect,
+  empty,
+}: {
+  items: { id: string; name: string }[] | undefined;
+  isLoading: boolean;
+  selectedId?: string | null;
+  onSelect: (id: string) => void;
+  empty: string;
+}) {
+  if (isLoading || !items?.length) return <SidebarCount count={0} isLoading={isLoading} singular="" plural="" empty={empty} />;
   return (
     <>
-      {data.map((species) => {
-        const isSelected = species.id === selectedId;
+      {items.map((item) => {
+        const isSelected = item.id === selectedId;
         return (
           <button
-            key={species.id}
-            onClick={() => onSelect(species.id)}
+            key={item.id}
+            onClick={() => onSelect(item.id)}
             aria-current={isSelected ? "true" : undefined}
             className={`w-full text-left px-2.5 py-1.5 rounded-lg transition-all text-[12px] font-light flex items-center gap-2 ${
               isSelected ? "bg-[#29206A]/60 text-white" : "hover:bg-white/5 text-white/60 hover:text-white"
             }`}
           >
             <div className={`w-1 h-1 shrink-0 rounded-full ${isSelected ? "bg-[#E3CCCD]" : "bg-[#E3CCCD]/30"}`} />
-            <span className="wrap-break-word min-w-0">{species.name}</span>
+            <span className="wrap-break-word min-w-0">{item.name}</span>
           </button>
         );
       })}
     </>
   );
+}
+
+/** Liste des espèces sous « Espèces » dans la barre latérale. */
+export function DndSpeciesSidebarList({ campaignId, ...rest }: SidebarListProps) {
+  const { data, isLoading } = useDndSpecies(campaignId);
+  return <SidebarItemList items={data} isLoading={isLoading} empty="Aucune espèce." {...rest} />;
+}
+
+/** Liste des classes sous « Classes » dans la barre latérale. */
+export function DndClassesSidebarList({ campaignId, ...rest }: SidebarListProps) {
+  const { data, isLoading } = useDndClasses(campaignId);
+  return <SidebarItemList items={data} isLoading={isLoading} empty="Aucune classe." {...rest} />;
 }
 
 /** Résumé affiché sous « Sorts » dans la barre latérale (la liste complète est dans la zone principale). */
