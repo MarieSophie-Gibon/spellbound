@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { assertDeleted } from "@/lib/deleteGuard";
 import type { DndAbility } from "@/types/dnd/compendium";
 import type {
   DndCastingTime,
@@ -165,8 +166,7 @@ export function useDeleteDndSpell() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (spellId: string) => {
-      const { error } = await supabase.from("dnd_spells").delete().eq("id", spellId);
-      if (error) throw new Error(error.message);
+      assertDeleted(await supabase.from("dnd_spells").delete().eq("id", spellId).select("id"));
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["dndSpells"] }),
   });

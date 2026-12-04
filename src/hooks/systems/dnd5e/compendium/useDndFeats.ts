@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { assertDeleted } from "@/lib/deleteGuard";
 import type { DndFeat, DndFeatCategory, DndFeatDraft } from "@/types/dnd/feats";
 import { cleanFeatBenefits, parseFeatBenefits, validateFeatDraft } from "@/types/dnd/feats";
 
@@ -95,8 +96,7 @@ export function useDeleteDndFeat() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (featId: string) => {
-      const { error } = await supabase.from("dnd_feats").delete().eq("id", featId);
-      if (error) throw new Error(error.message);
+      assertDeleted(await supabase.from("dnd_feats").delete().eq("id", featId).select("id"));
     },
     // Les historiques affichent le nom de leur don d'origine.
     onSuccess: () => Promise.all([

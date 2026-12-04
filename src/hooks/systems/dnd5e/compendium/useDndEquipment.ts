@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { assertDeleted } from "@/lib/deleteGuard";
 import { uploadDndCompendiumImage } from "@/hooks/systems/dnd5e/compendium/dndCompendiumImage";
 import type { DndEquipment, DndEquipmentDraft } from "@/types/dnd/equipment";
 import { DND_WEAPON_PROPERTIES, equipmentDraftToPayload, validateEquipmentDraft } from "@/types/dnd/equipment";
@@ -83,8 +84,7 @@ export function useDeleteDndEquipment() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("dnd_equipment").delete().eq("id", id);
-      if (error) throw new Error(error.message);
+      assertDeleted(await supabase.from("dnd_equipment").delete().eq("id", id).select("id"));
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["dndEquipment"] }),
   });

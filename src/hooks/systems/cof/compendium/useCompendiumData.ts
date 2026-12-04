@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { supabase } from "@/lib/supabase";
+import { assertDeleted } from "@/lib/deleteGuard";
 import type { Equipement, Famille, FamilleArchetype, FamilleVoie, Monstre, Peuple, Voie } from "@/types/compendium";
 
 type EquipementSourceTable = "arme_contact" | "arme_distance" | "armure" | "equipement";
@@ -135,18 +136,16 @@ export function useCompendiumData() {
   }, []);
 
   const deletePeupleWithVoie = useCallback(async (peupleId: string, voieId?: string | null): Promise<void> => {
+    // Le peuple d'abord : si la suppression est refusée (voies ajoutées par d'autres, par exemple), rien n'est touché.
+    assertDeleted(await supabase.from("peuples").delete().eq("id", peupleId).select("id"));
     if (voieId) {
       const { error: voieError } = await supabase.from("voies").delete().eq("id", voieId);
       if (voieError) throw voieError;
     }
-
-    const { error: peupleError } = await supabase.from("peuples").delete().eq("id", peupleId);
-    if (peupleError) throw peupleError;
   }, []);
 
   const deleteMonstre = useCallback(async (monstreId: string): Promise<void> => {
-    const { error } = await supabase.from("bestiaire").delete().eq("id", monstreId);
-    if (error) throw error;
+    assertDeleted(await supabase.from("bestiaire").delete().eq("id", monstreId).select("id"));
   }, []);
 
   const deleteEquipement = useCallback(async (source: EquipementSourceTable, equipementId: string): Promise<void> => {
@@ -157,26 +156,20 @@ export function useCompendiumData() {
       equipement: "equipements",
     };
 
-    const { error } = await supabase.from(tableMap[source]).delete().eq("id", equipementId);
-    if (error) throw error;
+    assertDeleted(await supabase.from(tableMap[source]).delete().eq("id", equipementId).select("id"));
   }, []);
 
   const deleteProfilWithVoies = useCallback(async (profilId: string): Promise<void> => {
-    const { error: voiesError } = await supabase.from("voies").delete().eq("profil_id", profilId);
-    if (voiesError) throw voiesError;
-
-    const { error: profilError } = await supabase.from("profils").delete().eq("id", profilId);
-    if (profilError) throw profilError;
+    // Ses voies partent en cascade (profil_id). La base refuse si certaines ont été ajoutées par d'autres.
+    assertDeleted(await supabase.from("profils").delete().eq("id", profilId).select("id"));
   }, []);
 
   const deleteFamilleArchetype = useCallback(async (familleId: string): Promise<void> => {
-    const { error } = await supabase.from("familles").delete().eq("id", familleId);
-    if (error) throw error;
+    assertDeleted(await supabase.from("familles").delete().eq("id", familleId).select("id"));
   }, []);
 
   const deleteVoiePrestige = useCallback(async (voieId: string): Promise<void> => {
-    const { error } = await supabase.from("voies").delete().eq("id", voieId);
-    if (error) throw error;
+    assertDeleted(await supabase.from("voies").delete().eq("id", voieId).select("id"));
   }, []);
 
   return {

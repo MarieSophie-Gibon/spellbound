@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { supabase } from "@/lib/supabase";
+import { assertDeleted } from "@/lib/deleteGuard";
 import type { Category, WikiPage } from "@/types/grimoire";
 import type { RpgSystem } from "@/lib/types/rpgSystem";
 
@@ -140,8 +141,7 @@ export function useGrimoireData() {
   }, []);
 
   const deleteCategory = useCallback(async (id: string): Promise<void> => {
-    const { error } = await supabase.from("categories").delete().eq("id", id);
-    if (error) throw error;
+    assertDeleted(await supabase.from("categories").delete().eq("id", id).select("id"));
   }, []);
 
   const createCategory = useCallback(async ({ name, parentId, positionIndex, campaignId, system }: CreateCategoryParams): Promise<Category> => {
@@ -172,8 +172,7 @@ export function useGrimoireData() {
   }, []);
 
   const deleteWikiPage = useCallback(async (id: string): Promise<void> => {
-    const { error } = await supabase.from("wiki_pages").delete().eq("id", id);
-    if (error) throw error;
+    assertDeleted(await supabase.from("wiki_pages").delete().eq("id", id).select("id"));
   }, []);
 
   const updateCategoryPosition = useCallback(async (id: string, positionIndex: number): Promise<void> => {

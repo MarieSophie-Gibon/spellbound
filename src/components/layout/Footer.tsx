@@ -9,6 +9,7 @@ import type { Campaign } from "@/hooks/campaign/useCampaigns";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { ProfileRoleMenuItems } from "@/components/layout/ProfileRoleMenuItems";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -279,6 +280,7 @@ export function Footer({ activeCampaign, onCampaignClick, onEditCampaign, onDele
               onMouseLeave={handleProfileMouseLeave}
               className="w-48 bg-[#1E1941]/95 backdrop-blur-xl border-[#E3CCCD]/20 text-slate-200 mb-2 rounded-xl"
             >
+              <ProfileRoleMenuItems />
               <DropdownMenuItem onClick={openEditProfile} className="cursor-pointer hover:bg-white/10 hover:text-white text-xs focus:bg-white/10 flex items-center gap-2">
                 <Pencil className="w-3.5 h-3.5 text-white/50" />
                 Éditer le profil

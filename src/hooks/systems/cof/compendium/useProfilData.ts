@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { supabase } from "@/lib/supabase";
+import { DELETE_DENIED_MESSAGE } from "@/lib/deleteGuard";
 
 interface EquipRef {
   arme_contact?: string[];
@@ -71,7 +72,8 @@ export function useProfilData() {
 
   const deleteVoiesByIds = useCallback(async (ids: string[]): Promise<void> => {
     if (!ids.length) return;
-    const { error } = await supabase.from("voies").delete().in("id", ids);
+    const { data, error } = await supabase.from("voies").delete().in("id", ids).select("id");
+    if (!error && (data?.length ?? 0) < ids.length) throw new Error(DELETE_DENIED_MESSAGE);
     if (error) throw error;
   }, []);
 

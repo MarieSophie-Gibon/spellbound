@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { assertDeleted } from "@/lib/deleteGuard";
 import { uploadDndCompendiumImage } from "@/hooks/systems/dnd5e/compendium/dndCompendiumImage";
 import type { DbClassRow, DbSubclassRow, DndClass, DndClassDraft, DndSubclass, DndSubclassDraft } from "@/types/dnd/classes";
 import { classDraftToPayload, rowToClass, rowToSubclass, subclassDraftToPayload, validateClassDraft, validateSubclassDraft } from "@/types/dnd/classes";
@@ -72,8 +73,7 @@ export function useDeleteDndClass() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("dnd_classes").delete().eq("id", id);
-      if (error) throw new Error(error.message);
+      assertDeleted(await supabase.from("dnd_classes").delete().eq("id", id).select("id"));
     },
     onSuccess: () => Promise.all([invalidateClasses(queryClient), queryClient.invalidateQueries({ queryKey: ["dndSubclasses"] })]),
   });
@@ -133,8 +133,7 @@ export function useDeleteDndSubclass() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("dnd_subclasses").delete().eq("id", id);
-      if (error) throw new Error(error.message);
+      assertDeleted(await supabase.from("dnd_subclasses").delete().eq("id", id).select("id"));
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["dndSubclasses"] }),
   });

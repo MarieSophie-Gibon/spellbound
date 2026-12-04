@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { assertDeleted } from "@/lib/deleteGuard";
 import { uploadDndCompendiumImage } from "@/hooks/systems/dnd5e/compendium/dndCompendiumImage";
 import type { DndCreatureType, DndSpecies, DndSpeciesDraft } from "@/types/dnd/species";
 import { parseSpeciesTraits, sortSizes, speciesDraftToPayload, validateSpeciesDraft } from "@/types/dnd/species";
@@ -94,8 +95,7 @@ export function useDeleteDndSpecies() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("dnd_species").delete().eq("id", id);
-      if (error) throw new Error(error.message);
+      assertDeleted(await supabase.from("dnd_species").delete().eq("id", id).select("id"));
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["dndSpecies"] }),
   });

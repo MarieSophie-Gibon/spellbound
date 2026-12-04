@@ -1,18 +1,14 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { normalizeUserRole, type UserRole } from "@/lib/roles";
 import { useAuthStore } from "@/stores/useAuthStore";
-
-function normalizeProfileRole(value: unknown): "super_admin" | null {
-  const raw = String(value ?? "").trim().toLowerCase().replace(/[\s_-]+/g, "");
-  return raw === "super_admin" ? "super_admin" : null;
-}
 
 export function useProfile() {
   const { session } = useAuthStore();
   const [refreshTick, setRefreshTick] = useState(0);
   const [profile, setProfile] = useState<{
     pseudo: string;
-    role: "super_admin" | null;
+    role: UserRole;
   } | null>(null);
 
   useEffect(() => {
@@ -26,7 +22,6 @@ export function useProfile() {
     if (!session?.user?.id) return;
 
     async function getProfile() {
-      // On interroge notre nouvelle table "utilisateurs"
       const { data, error } = await supabase
         .from("utilisateurs")
         .select("pseudo, role")
@@ -37,14 +32,14 @@ export function useProfile() {
       if (error || !data) {
         setProfile({
           pseudo: session?.user?.user_metadata?.pseudo ?? session?.user?.email?.split("@")[0] ?? "Voyageur",
-          role: useAuthStore.getState().isSuperAdmin ? "super_admin" : null,
+          role: useAuthStore.getState().role,
         });
         return;
       }
 
       setProfile({
         ...data,
-        role: normalizeProfileRole(data.role),
+        role: normalizeUserRole(data.role),
       });
     }
 

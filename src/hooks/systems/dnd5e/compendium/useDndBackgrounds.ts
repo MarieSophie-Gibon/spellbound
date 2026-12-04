@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { assertDeleted } from "@/lib/deleteGuard";
 import type { DndAbility } from "@/types/dnd/compendium";
 import type { DndBackground, DndBackgroundDraft, DndSkill } from "@/types/dnd/backgrounds";
 import { DND_ABILITIES, DND_SKILLS, sortAbilities, sortSkills, validateBackgroundDraft } from "@/types/dnd/backgrounds";
@@ -105,8 +106,7 @@ export function useDeleteDndBackground() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (backgroundId: string) => {
-      const { error } = await supabase.from("dnd_backgrounds").delete().eq("id", backgroundId);
-      if (error) throw new Error(error.message);
+      assertDeleted(await supabase.from("dnd_backgrounds").delete().eq("id", backgroundId).select("id"));
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["dndBackgrounds"] }),
   });
