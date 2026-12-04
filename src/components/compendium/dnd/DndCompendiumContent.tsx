@@ -87,6 +87,8 @@ function DndSpeciesSection({
   onSelect,
 }: SectionProps & { selectedId?: string | null; onSelect?: (id: string | null) => void }) {
   const speciesQuery = useDndSpecies(campaignId);
+  // Sorts accordés par les traits spéciaux (affichage et choix dans le wizard).
+  const spellsQuery = useDndSpells(campaignId);
   const deleteSpecies = useDeleteDndSpecies();
   const [wizard, setWizard] = useState<WizardState<DndSpecies>>(null);
   const [toDelete, setToDelete] = useState<DndSpecies | null>(null);
@@ -114,6 +116,7 @@ function DndSpeciesSection({
       {selected ? (
         <DndSpeciesDetail
           species={selected}
+          spells={spellsQuery.data}
           isFullscreen={isFullscreen}
           readOnly={readOnly}
           onToggleFullscreen={onToggleFullscreen}
@@ -152,6 +155,7 @@ function DndSpeciesSection({
           campaignId={campaignId}
           initialData={openWizard === "new" ? undefined : openWizard}
           onSuccess={(id) => onSelect?.(id)}
+          spellOptions={spellsQuery.data ?? []}
           onClose={closeWizard}
         />
       )}

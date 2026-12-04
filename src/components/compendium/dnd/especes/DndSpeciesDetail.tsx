@@ -1,10 +1,15 @@
+import { useState } from "react";
 import { Image as ImageIcon, Maximize2, Minimize2, Pencil, Trash2 } from "lucide-react";
 import { MagicCard } from "@/components/ui/MagicCard";
+import { DndSpellCard } from "@/components/compendium/dnd/sorts/DndSpellCard";
+import type { DndSpell } from "@/types/dnd/spells";
 import type { DndSpecies, DndSpeciesTrait } from "@/types/dnd/species";
 import { SPECIES_SIZE_CHOICE_RULE, creatureTypeLabel, formatSizes, formatSpeed, formatTraitUses, traitRecoveryLabel } from "@/types/dnd/species";
 
 interface DndSpeciesDetailProps {
   species: DndSpecies;
+  /** Sorts du compendium, pour afficher ceux accordés par les traits ; undefined pendant le chargement. */
+  spells?: DndSpell[];
   isFullscreen?: boolean;
   readOnly?: boolean;
   onToggleFullscreen?: () => void;
@@ -13,8 +18,9 @@ interface DndSpeciesDetailProps {
 }
 
 /** Fiche complète d'une espèce, même présentation que la fiche d'un peuple COF. */
-export function DndSpeciesDetail({ species, isFullscreen, readOnly, onToggleFullscreen, onEdit, onDelete }: DndSpeciesDetailProps) {
+export function DndSpeciesDetail({ species, spells, isFullscreen, readOnly, onToggleFullscreen, onEdit, onDelete }: DndSpeciesDetailProps) {
   const canEdit = !readOnly && (onEdit || onDelete);
+  const spellsById = new Map((spells ?? []).map((s) => [s.id, s]));
 
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 p-3 md:p-5 overflow-y-auto scrollbar-thin scrollbar-thumb-white/10">
@@ -88,7 +94,7 @@ export function DndSpeciesDetail({ species, isFullscreen, readOnly, onToggleFull
           {species.traits.length > 0 ? (
             <div className="space-y-2">
               {species.traits.map((trait, i) => (
-                <TraitCard key={i} trait={trait} num={i + 1} />
+                <TraitCard key={i} trait={trait} num={i + 1} spell={trait.spell_id ? (spellsById.get(trait.spell_id) ?? null) : null} spellsLoaded={!!spells} />
               ))}
             </div>
           ) : (
@@ -118,7 +124,8 @@ const ACTIVATION_STYLES = {
   actif: { label: "Actif", badge: "text-[#f4a261] border-[#f4a261]/50 bg-[#f4a261]/10", glow: "0 0 6px rgba(244,162,97,0.45), 0 0 14px rgba(244,162,97,0.2)", border: "border-[#f4a261]/50", text: "text-[#f4a261]" },
 } as const;
 
-function TraitCard({ trait, num }: { trait: DndSpeciesTrait; num: number }) {
+function TraitCard({ trait, num, spell, spellsLoaded }: { trait: DndSpeciesTrait; num: number; spell: DndSpell | null; spellsLoaded: boolean }) {
+  const [spellOpen, setSpellOpen] = useState(false);
   const style = ACTIVATION_STYLES[trait.activation];
   const usage = trait.activation === "actif" ? [formatTraitUses(trait.uses), traitRecoveryLabel(trait.recovery)].filter(Boolean).join(" · ") : "";
 
@@ -144,6 +151,31 @@ function TraitCard({ trait, num }: { trait: DndSpeciesTrait; num: number }) {
       {trait.description && (
         <p className={`border-l-2 ${style.border} pl-2 text-[12px] text-white/70 leading-relaxed whitespace-pre-wrap`}>{trait.description}</p>
       )}
+      {trait.options.length > 0 && (
+        <div className="space-y-1.5 pt-0.5">
+          <p className="text-[9px] uppercase tracking-widest text-[#E3CCCD]/60">Options au choix</p>
+          {trait.options.map((option, j) => (
+            <div key={j} className="flex gap-2 rounded-md border border-white/8 bg-white/3 px-2.5 py-1.5">
+              <span className="w-4 h-4 mt-0.5 rounded-full border border-[#E3CCCD]/25 flex items-center justify-center text-[9px] text-[#E3CCCD]/60 font-medium shrink-0">
+                {j + 1}
+              </span>
+              <div className="min-w-0">
+                <p className="text-[12px] font-medium text-[#E3CCCD]">{option.title}</p>
+                {option.description && <p className="text-[12px] text-white/65 leading-relaxed whitespace-pre-wrap">{option.description}</p>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {trait.spell_id &&
+        (spell ? (
+          <div className="pt-0.5">
+            <p className="text-[9px] uppercase tracking-widest text-violet-200/70 mb-1">Sort accordé</p>
+            <DndSpellCard spell={spell} isOpen={spellOpen} onToggle={() => setSpellOpen((o) => !o)} readOnly />
+          </div>
+        ) : (
+          spellsLoaded && <p className="text-[11px] text-white/35 italic">Sort lié introuvable (supprimé ou non visible dans cette campagne).</p>
+        ))}
     </div>
   );
 }

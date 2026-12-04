@@ -68,6 +68,17 @@ export const DND_TRAIT_RECOVERIES: { value: DndTraitRecovery; label: string }[] 
 export const TRAIT_MAX_USES = 99;
 export const DND_MAX_CHARACTER_LEVEL = 20;
 
+/** Une option au choix proposée par un trait (ex. « Ailes célestes » pour Révélation céleste). */
+export interface DndTraitOption {
+  title: string;
+  description: string;
+}
+
+/** Option en cours d'édition : `key` sert uniquement de clé React stable. */
+export interface DndTraitOptionDraft extends DndTraitOption {
+  key: string;
+}
+
 /** Un trait spécial de l'espèce, tel qu'enregistré (colonne jsonb `traits`). */
 export interface DndSpeciesTrait {
   title: string;
@@ -79,6 +90,10 @@ export interface DndSpeciesTrait {
   uses: DndTraitUses | null;
   /** Trait actif uniquement ; null pour un trait passif. */
   recovery: DndTraitRecovery | null;
+  /** Sort du compendium accordé par le trait (dnd_spells.id), ou null. */
+  spell_id: string | null;
+  /** Options au choix, dans l'ordre de saisie (vide si le trait n'en propose pas). */
+  options: DndTraitOption[];
 }
 
 /** Trait en cours d'édition : `key` sert uniquement de clé React stable. */
@@ -93,6 +108,10 @@ export interface DndSpeciesTraitDraft {
   /** Saisie libre du nombre d'utilisations (mode « nombre »). */
   uses: string;
   recovery: DndTraitRecovery;
+  /** Case « Relié à un sort » : sans elle, `spell_id` est ignoré à l'enregistrement. */
+  linkSpell: boolean;
+  spell_id: string | null;
+  options: DndTraitOptionDraft[];
 }
 
 export interface DndSpecies {
@@ -128,7 +147,31 @@ let traitKeySeq = 0;
 
 export function createEmptyTrait(): DndSpeciesTraitDraft {
   traitKeySeq += 1;
-  return { key: `trait-${traitKeySeq}`, title: "", description: "", level: "1", activation: "passif", usesMode: "nombre", uses: "1", recovery: "repos_long" };
+  return { key: `trait-${traitKeySeq}`, title: "", description: "", level: "1", activation: "passif", usesMode: "nombre", uses: "1", recovery: "repos_long", linkSpell: false, spell_id: null, options: [] };
+}
+
+let optionKeySeq = 0;
+
+export function createEmptyTraitOption(): DndTraitOptionDraft {
+  optionKeySeq += 1;
+  return { key: `option-${optionKeySeq}`, title: "", description: "" };
+}
+
+/** Options lues depuis le jsonb : ignore ce qui n'est pas une option exploitable. */
+function readOptions(value: unknown): DndTraitOption[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
+    .map((item) => ({
+      title: typeof item.title === "string" ? item.title : "",
+      description: typeof item.description === "string" ? item.description : "",
+    }))
+    .filter((o) => o.title.trim() || o.description.trim());
+}
+
+/** Options à enregistrer : textes nettoyés, options entièrement vides retirées. */
+function cleanOptions(options: DndTraitOption[]): DndTraitOption[] {
+  return options.map((o) => ({ title: o.title.trim(), description: o.description.trim() })).filter((o) => o.title || o.description);
 }
 
 const isRecovery = (value: unknown): value is DndTraitRecovery => DND_TRAIT_RECOVERIES.some((r) => r.value === value);
@@ -154,7 +197,9 @@ export function parseSpeciesTraits(value: unknown): DndSpeciesTrait[] {
       const title = typeof item.title === "string" ? item.title : "";
       const description = typeof item.description === "string" ? item.description : "";
       const level = isLevel(item.level) ? item.level : 1;
-      if (item.activation !== "actif") return { title, description, level, activation: "passif", uses: null, recovery: null };
+      const spell_id = typeof item.spell_id === "string" && item.spell_id ? item.spell_id : null;
+      const options = readOptions(item.options);
+      if (item.activation !== "actif") return { title, description, level, activation: "passif", uses: null, recovery: null, spell_id, options };
       return {
         title,
         description,
@@ -162,6 +207,8 @@ export function parseSpeciesTraits(value: unknown): DndSpeciesTrait[] {
         activation: "actif",
         uses: readUses(item.uses) ?? 1,
         recovery: isRecovery(item.recovery) ? item.recovery : "repos_long",
+        spell_id,
+        options,
       };
     })
     .filter((t) => t.title.trim() || t.description.trim());
@@ -181,16 +228,21 @@ function draftLevel(trait: DndSpeciesTraitDraft): number {
   return /^\d+$/.test(raw) && isLevel(Number(raw)) ? Number(raw) : NaN;
 }
 
+/** Sort lié à enregistrer : seulement si la case « Relié à un sort » est cochée. */
+function draftSpellId(trait: DndSpeciesTraitDraft): string | null {
+  return trait.linkSpell ? trait.spell_id : null;
+}
+
 /** Brouillon → trait enregistré (textes nettoyés, usage vidé pour un trait passif). */
 function draftToTrait(trait: DndSpeciesTraitDraft): DndSpeciesTrait {
-  const base = { title: trait.title.trim(), description: trait.description.trim(), level: draftLevel(trait) };
+  const base = { title: trait.title.trim(), description: trait.description.trim(), level: draftLevel(trait), spell_id: draftSpellId(trait), options: cleanOptions(trait.options) };
   if (trait.activation === "passif") return { ...base, activation: "passif", uses: null, recovery: null };
   return { ...base, activation: "actif", uses: draftUses(trait), recovery: trait.recovery };
 }
 
-/** Traits à enregistrer : textes nettoyés, blocs sans titre ni description retirés. */
+/** Traits à enregistrer : textes nettoyés, blocs sans titre, description ni sort retirés. */
 export function cleanSpeciesTraits(traits: DndSpeciesTraitDraft[]): DndSpeciesTrait[] {
-  return traits.filter((t) => t.title.trim() || t.description.trim()).map(draftToTrait);
+  return traits.filter((t) => t.title.trim() || t.description.trim() || t.linkSpell).map(draftToTrait);
 }
 
 export function traitToDraft(trait: DndSpeciesTrait): DndSpeciesTraitDraft {
@@ -203,6 +255,9 @@ export function traitToDraft(trait: DndSpeciesTrait): DndSpeciesTraitDraft {
     usesMode: trait.uses === "maitrise" ? "maitrise" : "nombre",
     uses: typeof trait.uses === "number" ? String(trait.uses) : "1",
     recovery: trait.recovery ?? "repos_long",
+    linkSpell: !!trait.spell_id,
+    spell_id: trait.spell_id,
+    options: trait.options.map((o) => ({ ...createEmptyTraitOption(), ...o })),
   };
 }
 
@@ -296,6 +351,10 @@ export function validateSpeciesBasics(draft: DndSpeciesDraft): string | null {
 export function validateSpeciesTraits(draft: DndSpeciesDraft): string | null {
   const traits = cleanSpeciesTraits(draft.traits);
   if (traits.some((t) => !t.title)) return "Chaque trait spécial doit avoir un titre.";
+  const missingSpell = draft.traits.find((t) => t.linkSpell && !t.spell_id);
+  if (missingSpell) return `« ${missingSpell.title.trim() || "Trait sans titre"} » : choisissez le sort lié, ou décochez « Relié à un sort ».`;
+  const untitledOption = traits.find((t) => t.options.some((o) => !o.title));
+  if (untitledOption) return `« ${untitledOption.title} » : chaque option doit avoir un titre.`;
   const badLevel = traits.find((t) => Number.isNaN(t.level));
   if (badLevel) return `« ${badLevel.title} » : le niveau de personnage doit être un entier entre 1 et ${DND_MAX_CHARACTER_LEVEL}.`;
   const invalid = traits.find((t) => t.activation === "actif" && (t.uses === null || Number.isNaN(t.uses)));

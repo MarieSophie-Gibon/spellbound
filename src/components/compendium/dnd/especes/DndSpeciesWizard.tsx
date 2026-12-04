@@ -6,7 +6,8 @@ import { DndImagePicker } from "@/components/compendium/dnd/DndImagePicker";
 import { useDndImageDraft } from "@/hooks/systems/dnd5e/compendium/useDndImageDraft";
 import { useSaveDndSpecies } from "@/hooks/systems/dnd5e/compendium/useDndSpecies";
 import { parseDecimal } from "@/types/dnd/equipment";
-import type { DndSize, DndSpecies, DndSpeciesDraft, DndSpeciesTraitDraft } from "@/types/dnd/species";
+import { DndSpellPicker, type DndSpellOption } from "@/components/compendium/dnd/DndSpellPicker";
+import type { DndSize, DndSpecies, DndSpeciesDraft, DndSpeciesTraitDraft, DndTraitOptionDraft } from "@/types/dnd/species";
 import {
   DND_CREATURE_TYPES,
   DND_SIZES,
@@ -17,6 +18,7 @@ import {
   cleanSpeciesTraits,
   createEmptySpeciesDraft,
   createEmptyTrait,
+  createEmptyTraitOption,
   creatureTypeLabel,
   formatSizes,
   formatSpeed,
@@ -41,6 +43,8 @@ interface DndSpeciesWizardProps {
   campaignId?: string;
   /** Espèce à modifier ; absente pour une création. */
   initialData?: DndSpecies;
+  /** Sorts du compendium qu'un trait peut accorder. */
+  spellOptions?: DndSpellOption[];
 }
 
 // --- Briques de formulaire (mêmes styles que les autres wizards) ---
@@ -75,7 +79,7 @@ const lineInput =
 
 // --- Wizard ---
 
-export function DndSpeciesWizard({ onClose, onSuccess, campaignId, initialData }: DndSpeciesWizardProps) {
+export function DndSpeciesWizard({ onClose, onSuccess, campaignId, initialData, spellOptions = [] }: DndSpeciesWizardProps) {
   const isEditing = !!initialData;
   const saveSpecies = useSaveDndSpecies(campaignId);
   const [stepIndex, setStepIndex] = useState(0);
@@ -87,8 +91,19 @@ export function DndSpeciesWizard({ onClose, onSuccess, campaignId, initialData }
     setDraft((d) => ({ ...d, traits: d.traits.map((t) => (t.key === key ? { ...t, ...patch } : t)) }));
   const addTrait = () => setDraft((d) => ({ ...d, traits: [...d.traits, createEmptyTrait()] }));
   const removeTrait = (key: string) => setDraft((d) => ({ ...d, traits: d.traits.filter((t) => t.key !== key) }));
+  const updateOptions = (traitKey: string, change: (options: DndTraitOptionDraft[]) => DndTraitOptionDraft[]) =>
+    setDraft((d) => ({ ...d, traits: d.traits.map((t) => (t.key === traitKey ? { ...t, options: change(t.options) } : t)) }));
+  const addOption = (traitKey: string) => updateOptions(traitKey, (options) => [...options, createEmptyTraitOption()]);
+  const updateOption = (traitKey: string, optionKey: string, patch: Partial<DndTraitOptionDraft>) =>
+    updateOptions(traitKey, (options) => options.map((o) => (o.key === optionKey ? { ...o, ...patch } : o)));
+  const removeOption = (traitKey: string, optionKey: string) => updateOptions(traitKey, (options) => options.filter((o) => o.key !== optionKey));
   const toggleSize = (size: DndSize) =>
     update("sizes", sortSizes(draft.sizes.includes(size) ? draft.sizes.filter((s) => s !== size) : [...draft.sizes, size]));
+
+  const spellsById = new Map(spellOptions.map((s) => [s.id, s]));
+  /** Relie un sort ; un trait encore sans titre prend le nom du sort. */
+  const pickSpell = (trait: DndSpeciesTraitDraft, spellId: string | null) =>
+    updateTrait(trait.key, { spell_id: spellId, ...(spellId && !trait.title.trim() ? { title: spellsById.get(spellId)?.name ?? "" } : {}) });
 
   const savedTraits = cleanSpeciesTraits(draft.traits);
   const speed = parseDecimal(draft.speed);
@@ -219,7 +234,8 @@ export function DndSpeciesWizard({ onClose, onSuccess, campaignId, initialData }
         {/* ÉTAPE 3 – Traits spéciaux */}
         {stepIndex === 2 && (
           <div className="space-y-3 animate-in slide-in-from-right-4 fade-in">
-            <div className="flex items-center justify-between mb-2">
+            {/* Barre collante : le bouton d'ajout reste visible quand on fait défiler une longue liste de traits. */}
+            <div className="sticky -top-7 z-20 -mx-8 -mt-7 px-8 pt-7 pb-3 mb-2 flex items-center justify-between bg-[#2b2a6e]/85 backdrop-blur-md border-b border-white/8">
               <p className="text-[11px] text-white/50 italic">
                 {savedTraits.length === 0 ? "Aucun trait spécial renseigné." : `${savedTraits.length} trait${savedTraits.length > 1 ? "s" : ""} spécia${savedTraits.length > 1 ? "ux" : "l"}.`}
               </p>
@@ -315,6 +331,29 @@ export function DndSpeciesWizard({ onClose, onSuccess, campaignId, initialData }
                     )}
                   </div>
 
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={trait.linkSpell}
+                        onChange={(e) => updateTrait(trait.key, { linkSpell: e.target.checked })}
+                        className="w-3.5 h-3.5 accent-[#E3CCCD] cursor-pointer"
+                      />
+                      <span className={`text-[12px] ${trait.linkSpell ? "text-[#E3CCCD]" : "text-white/60"}`}>Relié à un sort</span>
+                    </label>
+                    {trait.linkSpell && (
+                      <div className="flex-1 min-w-56 animate-in fade-in">
+                        <DndSpellPicker
+                          spells={spellOptions}
+                          value={trait.spell_id}
+                          onChange={(spellId) => pickSpell(trait, spellId)}
+                          label={`Sort lié au trait ${i + 1}`}
+                          autoFocus={!trait.spell_id}
+                        />
+                      </div>
+                    )}
+                  </div>
+
                   <textarea
                     value={trait.description}
                     onChange={(e) => updateTrait(trait.key, { description: e.target.value })}
@@ -322,6 +361,51 @@ export function DndSpeciesWizard({ onClose, onSuccess, campaignId, initialData }
                     aria-label={`Description du trait ${i + 1}`}
                     className="w-full h-24 bg-white/5 border border-white/20 focus:border-white/35 rounded-xl p-3 text-white text-sm outline-none transition-colors resize-y leading-relaxed placeholder:text-white/35"
                   />
+
+                  {/* Options au choix du trait */}
+                  <div className="space-y-2">
+                    {trait.options.length > 0 && (
+                      <p className="text-[10px] uppercase tracking-[0.15em] text-white/50">Options ({trait.options.length})</p>
+                    )}
+                    {trait.options.map((option, j) => (
+                      <div key={option.key} className="ml-4 border-l-2 border-[#E3CCCD]/25 pl-3 space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-bold text-white/30 tabular-nums shrink-0">{j + 1}</span>
+                          <input
+                            type="text"
+                            value={option.title}
+                            onChange={(e) => updateOption(trait.key, option.key, { title: e.target.value })}
+                            autoFocus={!option.title && !option.description}
+                            placeholder="Titre de l'option (ex: Ailes célestes)"
+                            aria-label={`Titre de l'option ${j + 1} du trait ${i + 1}`}
+                            className="flex-1 bg-transparent border-b border-white/15 focus:border-[#E3CCCD]/50 py-1 outline-none text-white text-[13px] font-medium placeholder:text-white/30"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeOption(trait.key, option.key)}
+                            aria-label={`Supprimer l'option ${j + 1} du trait ${i + 1}`}
+                            className="p-1 text-white/30 hover:text-red-400 transition-colors shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <textarea
+                          value={option.description}
+                          onChange={(e) => updateOption(trait.key, option.key, { description: e.target.value })}
+                          placeholder="Effet de cette option..."
+                          aria-label={`Description de l'option ${j + 1} du trait ${i + 1}`}
+                          className="w-full h-16 bg-white/5 border border-white/15 focus:border-white/30 rounded-lg p-2.5 text-white text-[13px] outline-none transition-colors resize-y leading-relaxed placeholder:text-white/30"
+                        />
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => addOption(trait.key)}
+                      className="flex items-center gap-1.5 px-2.5 py-1 border border-dashed border-white/20 hover:border-[#E3CCCD]/40 text-white/50 hover:text-white text-[11px] rounded-lg transition-all"
+                    >
+                      <Plus className="w-3 h-3" /> Ajouter une option
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
@@ -362,10 +446,25 @@ export function DndSpeciesWizard({ onClose, onSuccess, campaignId, initialData }
                           — Niveau {trait.level} · {formatTraitUsage(trait)}
                         </span>
                       </p>
+                      {trait.spell_id && (
+                        <p className="text-[12px] text-violet-200/80">
+                          ✦ Sort : {spellsById.get(trait.spell_id)?.name ?? "Sort introuvable"}
+                        </p>
+                      )}
                       {trait.description ? (
                         <p className="text-white/85 font-light whitespace-pre-wrap">{trait.description}</p>
                       ) : (
                         <p className="text-white/25 italic">Sans description</p>
+                      )}
+                      {trait.options.length > 0 && (
+                        <ol className="mt-1 ml-4 space-y-1 list-decimal list-outside text-[12px] marker:text-white/35">
+                          {trait.options.map((option, j) => (
+                            <li key={j}>
+                              <span className="text-[#E3CCCD]/90">{option.title}</span>
+                              {option.description && <span className="text-white/65 font-light"> : {option.description}</span>}
+                            </li>
+                          ))}
+                        </ol>
                       )}
                     </li>
                   ))}

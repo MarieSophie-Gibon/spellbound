@@ -16,7 +16,8 @@ create table if not exists public.dnd_species (
   -- Vitesse au sol, en mètres
   speed_m numeric(5, 1) not null default 9,
   -- Liste ordonnée de traits spéciaux : [{ "title", "description", "level": 1-20, "activation": passif|actif,
-  --   "uses": entier|"maitrise"|null, "recovery": repos_court|repos_long|null }]
+  --   "uses": entier|"maitrise"|null, "recovery": repos_court|repos_long|null,
+  --   "spell_id": id d'un sort de dnd_spells|null, "options": [{ "title", "description" }] }]
   traits jsonb not null default '[]'::jsonb,
   source_book text,
   campaign_id uuid references public.campagnes(id) on delete cascade,
@@ -40,7 +41,7 @@ create table if not exists public.dnd_species (
 comment on column public.dnd_species.sizes is
   'Catégories de taille possibles ; plusieurs valeurs = le joueur choisit à la création du personnage.';
 comment on column public.dnd_species.speed_m is 'Vitesse au sol, en mètres.';
-comment on column public.dnd_species.traits is 'Traits spéciaux de l''espèce : tableau JSON de { title, description, level, activation, uses, recovery }.';
+comment on column public.dnd_species.traits is 'Traits spéciaux de l''espèce : tableau JSON de { title, description, level, activation, uses, recovery, spell_id, options }.';
 
 create index if not exists dnd_species_campaign_name_idx on public.dnd_species(campaign_id, name);
 

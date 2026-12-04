@@ -7,6 +7,7 @@ import {
   speciesToDraft,
   validateSpeciesDraft,
   createEmptyTrait,
+  createEmptyTraitOption,
   formatTraitUsage,
   parseSpeciesTraits,
   type DndSpecies,
@@ -15,7 +16,7 @@ import {
 } from "@/types/dnd/species";
 
 function passive(title: string, description = ""): DndSpeciesTrait {
-  return { title, description, level: 1, activation: "passif", uses: null, recovery: null };
+  return { title, description, level: 1, activation: "passif", uses: null, recovery: null, spell_id: null, options: [] };
 }
 
 function species(overrides: Partial<DndSpecies>): DndSpecies {
@@ -81,7 +82,7 @@ describe("brouillon", () => {
       description: null,
       sizes: ["P", "M"],
       speed_m: 10.5,
-      traits: [{ title: "Ruse gnome", description: "Avantage", level: 1, activation: "passif", uses: null, recovery: null }],
+      traits: [{ title: "Ruse gnome", description: "Avantage", level: 1, activation: "passif", uses: null, recovery: null, spell_id: null, options: [] }],
       source_book: null,
     });
   });
@@ -106,9 +107,9 @@ describe("traits passifs et actifs", () => {
       ],
     }).traits;
     expect(traits).toEqual([
-      { title: "Souffle", description: "", level: 1, activation: "actif", uses: 2, recovery: "repos_long" },
-      { title: "Vol draconique", description: "", level: 1, activation: "actif", uses: "maitrise", recovery: "repos_court" },
-      { title: "Résistance", description: "", level: 1, activation: "passif", uses: null, recovery: null },
+      { title: "Souffle", description: "", level: 1, activation: "actif", uses: 2, recovery: "repos_long", spell_id: null, options: [] },
+      { title: "Vol draconique", description: "", level: 1, activation: "actif", uses: "maitrise", recovery: "repos_court", spell_id: null, options: [] },
+      { title: "Résistance", description: "", level: 1, activation: "passif", uses: null, recovery: null, spell_id: null, options: [] },
     ]);
   });
 
@@ -125,7 +126,7 @@ describe("traits passifs et actifs", () => {
   it("lit l'ancien format sans activation comme passif et corrige les valeurs inconnues", () => {
     expect(parseSpeciesTraits([{ title: "Vision", description: "18 m" }])).toEqual([passive("Vision", "18 m")]);
     expect(parseSpeciesTraits([{ title: "Souffle", activation: "actif", uses: 0, recovery: "aube" }])).toEqual([
-      { title: "Souffle", description: "", level: 1, activation: "actif", uses: 1, recovery: "repos_long" },
+      { title: "Souffle", description: "", level: 1, activation: "actif", uses: 1, recovery: "repos_long", spell_id: null, options: [] },
     ]);
   });
 
@@ -138,7 +139,7 @@ describe("traits passifs et actifs", () => {
   });
 
   it("aller-retour d'un trait actif dans le brouillon", () => {
-    const draft = speciesToDraft(species({ name: "Drakéide", traits: [{ title: "Vol", description: "", level: 1, activation: "actif", uses: "maitrise", recovery: "repos_long" }] }));
+    const draft = speciesToDraft(species({ name: "Drakéide", traits: [{ title: "Vol", description: "", level: 1, activation: "actif", uses: "maitrise", recovery: "repos_long", spell_id: null, options: [] }] }));
     expect(draft.traits[0]).toMatchObject({ activation: "actif", usesMode: "maitrise", recovery: "repos_long" });
     expect(speciesDraftToPayload(draft).traits[0]).toMatchObject({ uses: "maitrise" });
   });
@@ -160,5 +161,84 @@ describe("niveau de personnage des traits", () => {
     const draft = speciesToDraft(species({ name: "Drakéide", traits: [{ ...passive("Vol"), level: 5 }] }));
     expect(draft.traits[0].level).toBe("5");
     expect(speciesDraftToPayload(draft).traits[0].level).toBe(5);
+  });
+});
+
+describe("sort lié aux traits", () => {
+  it("enregistre le sort lié, y compris sur un trait qui n'a que lui, et fait l'aller-retour", () => {
+    const draft = {
+      ...createEmptySpeciesDraft(),
+      name: "Tieffelin",
+      traits: [draftTrait({ title: "Héritage infernal", level: "3", linkSpell: true, spell_id: "sort-1" }), draftTrait({ linkSpell: true, spell_id: "sort-2" })],
+    };
+    // Un trait avec seulement un sort est conservé : il lui faut alors un titre.
+    expect(validateSpeciesDraft(draft)).toBe("Chaque trait spécial doit avoir un titre.");
+    const ok = { ...draft, traits: [draft.traits[0]] };
+    expect(speciesDraftToPayload(ok).traits[0]).toMatchObject({ spell_id: "sort-1", level: 3 });
+    expect(speciesToDraft(species({ traits: speciesDraftToPayload(ok).traits })).traits[0].spell_id).toBe("sort-1");
+  });
+
+  it("lit un sort lié absent ou invalide comme null", () => {
+    expect(parseSpeciesTraits([{ title: "A" }, { title: "B", spell_id: "" }, { title: "C", spell_id: 3 }, { title: "D", spell_id: "x" }]).map((t) => t.spell_id)).toEqual([
+      null,
+      null,
+      null,
+      "x",
+    ]);
+  });
+});
+
+describe("case « Relié à un sort »", () => {
+  const draft = { ...createEmptySpeciesDraft(), name: "Elfe" };
+
+  it("ignore le sort quand la case est décochée", () => {
+    const payload = speciesDraftToPayload({ ...draft, traits: [draftTrait({ title: "Lignage", linkSpell: false, spell_id: "sort-1" })] });
+    expect(payload.traits[0].spell_id).toBeNull();
+  });
+
+  it("exige un sort quand la case est cochée, et coche la case d'un trait déjà relié", () => {
+    expect(validateSpeciesDraft({ ...draft, traits: [draftTrait({ title: "Lignage", linkSpell: true })] })).toBe(
+      "« Lignage » : choisissez le sort lié, ou décochez « Relié à un sort ».",
+    );
+    const roundTrip = speciesToDraft(species({ traits: [{ ...passive("Lignage"), spell_id: "sort-1" }, passive("Transe")] }));
+    expect(roundTrip.traits.map((t) => t.linkSpell)).toEqual([true, false]);
+  });
+});
+
+describe("options des traits", () => {
+  const draft = { ...createEmptySpeciesDraft(), name: "Aasimar" };
+  const option = (title: string, description = "") => ({ ...createEmptyTraitOption(), title, description });
+
+  it("enregistre les options nettoyées, dans l'ordre, sans les options vides", () => {
+    const payload = speciesDraftToPayload({
+      ...draft,
+      traits: [
+        draftTrait({
+          title: "Révélation céleste",
+          level: "3",
+          options: [option(" Ailes célestes ", " Vitesse de vol "), option("", "  "), option("Linceul nécrotique")],
+        }),
+      ],
+    });
+    expect(payload.traits[0].options).toEqual([
+      { title: "Ailes célestes", description: "Vitesse de vol" },
+      { title: "Linceul nécrotique", description: "" },
+    ]);
+  });
+
+  it("exige un titre pour chaque option renseignée", () => {
+    expect(validateSpeciesDraft({ ...draft, traits: [draftTrait({ title: "Révélation céleste", options: [option("", "Lumière vive")] })] })).toBe(
+      "« Révélation céleste » : chaque option doit avoir un titre.",
+    );
+  });
+
+  it("lit les options depuis la base (absentes = aucune) et fait l'aller-retour", () => {
+    expect(parseSpeciesTraits([{ title: "A" }, { title: "B", options: [{ title: "X" }, { description: "" }, "bruit"] }]).map((t) => t.options)).toEqual([
+      [],
+      [{ title: "X", description: "" }],
+    ]);
+    const roundTrip = speciesToDraft(species({ traits: [{ ...passive("Révélation"), options: [{ title: "Ailes", description: "Vol" }] }] }));
+    expect(roundTrip.traits[0].options).toMatchObject([{ title: "Ailes", description: "Vol" }]);
+    expect(speciesDraftToPayload(roundTrip).traits[0].options).toEqual([{ title: "Ailes", description: "Vol" }]);
   });
 });
