@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { uploadDndCompendiumImage } from "@/hooks/systems/dnd5e/compendium/dndCompendiumImage";
 import type { DndEquipment, DndEquipmentDraft } from "@/types/dnd/equipment";
 import { DND_WEAPON_PROPERTIES, equipmentDraftToPayload, validateEquipmentDraft } from "@/types/dnd/equipment";
 
@@ -44,17 +45,6 @@ export function useDndEquipment(campaignId?: string, enabled = true) {
   });
 }
 
-const IMAGE_BUCKET = "compendium";
-
-/** Téléverse l'illustration dans le bucket du compendium et renvoie son URL publique. */
-async function uploadEquipmentImage(file: File): Promise<string> {
-  const ext = file.name.split(".").pop()?.toLowerCase() || "png";
-  const path = `dnd/equipements/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-  const { error } = await supabase.storage.from(IMAGE_BUCKET).upload(path, file, { contentType: file.type });
-  if (error) throw new Error(`Téléversement de l'image impossible : ${error.message}`);
-  return supabase.storage.from(IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
-}
-
 export interface SaveDndEquipmentInput {
   draft: DndEquipmentDraft;
   /** Nouvelle illustration à téléverser ; remplace `draft.image_url`. */
@@ -68,7 +58,7 @@ export function useSaveDndEquipment(campaignId?: string) {
     mutationFn: async ({ draft, imageFile }: SaveDndEquipmentInput): Promise<string> => {
       const validationError = validateEquipmentDraft(draft);
       if (validationError) throw new Error(validationError);
-      const image_url = imageFile ? await uploadEquipmentImage(imageFile) : draft.image_url;
+      const image_url = imageFile ? await uploadDndCompendiumImage(imageFile, "equipements") : draft.image_url;
       const payload = { ...equipmentDraftToPayload(draft), image_url, updated_at: new Date().toISOString() };
 
       if (draft.id) {
