@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ArrowLeft, Award, BookOpen, ChevronDown, Compass, Gem, Plus, Sparkles, Users, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Award, BookOpen, ChevronDown, Compass, Plus, Sparkles, Swords, Users, type LucideIcon } from "lucide-react";
 
 function SectionPanel({ open, children }: { open: boolean; children: ReactNode }) {
   return (
@@ -9,7 +9,7 @@ function SectionPanel({ open, children }: { open: boolean; children: ReactNode }
   );
 }
 
-export type DndCompendiumSection = "classes" | "races" | "historiques" | "dons" | "sorts" | "objets_magiques";
+export type DndCompendiumSection = "classes" | "races" | "historiques" | "dons" | "sorts" | "equipements";
 export type DndSection = DndCompendiumSection | "bestiaire";
 
 interface DndSectionConfig {
@@ -26,7 +26,7 @@ const DND_COMPENDIUM_SECTIONS: DndSectionConfig[] = [
   { id: "historiques", label: "Historiques", emptyLabel: "Aucun historique.", createLabel: "Ajouter un Historique", icon: Compass },
   { id: "dons", label: "Dons", emptyLabel: "Aucun don.", createLabel: "Ajouter un Don", icon: Award },
   { id: "sorts", label: "Sorts", emptyLabel: "Aucun sort.", createLabel: "Ajouter un Sort", icon: Sparkles },
-  { id: "objets_magiques", label: "Objets magiques", emptyLabel: "Aucun objet magique.", createLabel: "Ajouter un Objet magique", icon: Gem },
+  { id: "equipements", label: "Équipements", emptyLabel: "Aucun équipement.", createLabel: "Ajouter un Équipement", icon: Swords },
 ];
 
 interface DndCompendiumSidebarProps {
