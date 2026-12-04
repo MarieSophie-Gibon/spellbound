@@ -32,6 +32,7 @@ import {
   DndCompendiumContent,
   DndEquipmentSidebarSummary,
   DndFeatsSidebarSummary,
+  DndSpeciesSidebarList,
   DndSpellsSidebarSummary,
 } from "@/components/compendium/dnd/DndCompendiumContent";
 
@@ -58,6 +59,7 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
   const [dndSection, setDndSection] = useState<DndSection | null>(isBestiaireOnly ? "bestiaire" : "classes");
   // Section dont le wizard de création a été demandé depuis le menu « Peupler… »
   const [dndCreateSection, setDndCreateSection] = useState<DndCompendiumSection | null>(null);
+  const [dndSelectedSpeciesId, setDndSelectedSpeciesId] = useState<string | null>(null);
 
   // Monstres révélés aux joueurs (uniquement dans le contexte d'une campagne)
   const { data: revealedIds = [] } = useRevealedMonstres(campaignId ?? '');
@@ -415,6 +417,7 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
             activeSection={dndSection}
             onSectionChange={setDndSection}
             sectionContent={{
+              especes: <DndSpeciesSidebarList campaignId={campaignId} selectedId={dndSelectedSpeciesId} onSelect={setDndSelectedSpeciesId} />,
               historiques: <DndBackgroundsSidebarSummary campaignId={campaignId} />,
               sorts: <DndSpellsSidebarSummary campaignId={campaignId} />,
               dons: <DndFeatsSidebarSummary campaignId={campaignId} />,
@@ -553,6 +556,8 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
                 onToggleFullscreen={() => setIsFullscreen((f) => !f)}
                 createSection={dndCreateSection}
                 onCreateClose={() => setDndCreateSection(null)}
+                selectedSpeciesId={dndSelectedSpeciesId}
+                onSelectSpecies={setDndSelectedSpeciesId}
               />
             }
           />

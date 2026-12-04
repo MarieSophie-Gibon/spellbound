@@ -1,6 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Image as ImageIcon, Save, Trash2, UploadCloud, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, Save, X } from "lucide-react";
 import { ModalLayout } from "@/components/ui/ModalLayout";
+import { DndImagePicker } from "@/components/compendium/dnd/DndImagePicker";
+import { useDndImageDraft } from "@/hooks/systems/dnd5e/compendium/useDndImageDraft";
 import { RecapField, RecapGrid, RecapImage, RecapSection, WizardRecap } from "@/components/compendium/cof/WizardRecap";
 import { useSaveDndEquipment } from "@/hooks/systems/dnd5e/compendium/useDndEquipment";
 import type { DndEquipment, DndEquipmentDraft, DndEquipmentKind } from "@/types/dnd/equipment";
@@ -112,42 +114,6 @@ function Pills<T extends string>({ options, value, onChange, allowNone }: { opti
   );
 }
 
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-
-/** Même présentation que l'uploader des équipements COF, avec un bouton pour retirer l'image. */
-function ImagePicker({ previewUrl, onPick, onRemove }: { previewUrl: string | null; onPick: (file: File) => void; onRemove?: () => void }) {
-  return (
-    <div className="flex items-center gap-4 pt-1">
-      <div className="w-14 h-14 rounded-xl border border-white/15 bg-white/5 flex items-center justify-center overflow-hidden shrink-0">
-        {previewUrl ? <img src={previewUrl} alt="Aperçu de l'illustration" className="w-full h-full object-cover" /> : <ImageIcon className="w-5 h-5 text-white/15" />}
-      </div>
-      <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-white/20 text-[11px] text-white/40 hover:border-white/40 hover:text-white/60 cursor-pointer transition-colors">
-        <UploadCloud className="w-3.5 h-3.5" />
-        {previewUrl ? "Changer l'image..." : "Choisir une image..."}
-        <input
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) onPick(file);
-            e.target.value = "";
-          }}
-        />
-      </label>
-      {onRemove && (
-        <button
-          type="button"
-          onClick={onRemove}
-          className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-[11px] text-white/40 hover:text-red-300 hover:bg-red-400/10 transition-colors"
-        >
-          <Trash2 className="w-3.5 h-3.5" /> Retirer
-        </button>
-      )}
-    </div>
-  );
-}
-
 const lineInput =
   "w-full bg-transparent border-b border-white/20 focus:border-[#E3CCCD]/60 py-1.5 text-white text-sm outline-none transition-colors placeholder:text-white/25";
 const areaInput =
@@ -162,25 +128,7 @@ export function DndEquipmentWizard({ onClose, onSuccess, campaignId, defaultKind
   const [draft, setDraft] = useState<DndEquipmentDraft>(() => (initialData ? equipmentToDraft(initialData) : createEmptyEquipmentDraft(defaultKind)));
   const update = <K extends keyof DndEquipmentDraft>(key: K, value: DndEquipmentDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
 
-  // Illustration : nouveau fichier choisi (téléversé à l'enregistrement) et son aperçu local.
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [localPreview, setLocalPreview] = useState<string | null>(null);
-  useEffect(() => () => {
-    if (localPreview) URL.revokeObjectURL(localPreview);
-  }, [localPreview]);
-  const imagePreview = localPreview ?? draft.image_url;
-
-  const pickImage = (file: File) => {
-    if (!file.type.startsWith("image/")) return alert("Choisissez un fichier image.");
-    if (file.size > MAX_IMAGE_BYTES) return alert("L'image ne doit pas dépasser 5 Mo.");
-    setImageFile(file);
-    setLocalPreview(URL.createObjectURL(file));
-  };
-  const removeImage = () => {
-    setImageFile(null);
-    setLocalPreview(null);
-    update("image_url", null);
-  };
+  const { imageFile, imagePreview, pickImage, removeImage } = useDndImageDraft(draft.image_url, () => update("image_url", null));
 
   const steps = stepsFor(draft.kind);
   const step = steps[stepIndex]?.id ?? "identite";
@@ -326,7 +274,7 @@ export function DndEquipmentWizard({ onClose, onSuccess, campaignId, defaultKind
             </Field>
 
             <Field label="Illustration" hint="Facultative. Formats image courants, 5 Mo maximum.">
-              <ImagePicker
+              <DndImagePicker
                 previewUrl={imagePreview}
                 onPick={pickImage}
                 onRemove={imagePreview ? removeImage : undefined}
