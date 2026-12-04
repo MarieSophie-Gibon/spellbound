@@ -83,7 +83,11 @@ export function useSaveDndFeat(campaignId?: string) {
       if (error) throw new Error(error.message);
       return data.id as string;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["dndFeats"] }),
+    // Les historiques affichent le nom de leur don d'origine.
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["dndFeats"] }),
+      queryClient.invalidateQueries({ queryKey: ["dndBackgrounds"] }),
+    ]),
   });
 }
 
@@ -94,6 +98,10 @@ export function useDeleteDndFeat() {
       const { error } = await supabase.from("dnd_feats").delete().eq("id", featId);
       if (error) throw new Error(error.message);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["dndFeats"] }),
+    // Les historiques affichent le nom de leur don d'origine.
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["dndFeats"] }),
+      queryClient.invalidateQueries({ queryKey: ["dndBackgrounds"] }),
+    ]),
   });
 }
