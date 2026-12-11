@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { AppSelect } from "@/components/ui/AppSelect";
 import React, { useState, useEffect, useRef } from "react";
 import { ModalLayout } from "@/components/ui/ModalLayout";
 import {
@@ -801,17 +802,17 @@ export function PJWizard({ campaignId, onClose, onSuccess, playerMode = false }:
                 {!playerMode && (
                   <div className="space-y-1.5">
                     <label className="text-[10px] uppercase tracking-[0.15em] text-white/50">Joueur rattaché</label>
-                    <select
+                    <AppSelect
+                      variant="box"
                       value={recoverPlayerId}
-                      onChange={(e) => setRecoverPlayerId(e.target.value)}
-                      className="w-full bg-white/5 border border-white/15 focus:border-[#E3CCCD]/50 rounded-xl px-3.5 py-2.5 text-white text-sm outline-none transition-colors appearance-none cursor-pointer"
-                    >
-                      <option value="" className="bg-[#1E1941] text-white/50">— Conserver le joueur original —</option>
-                      <option value="none" className="bg-[#1E1941] text-white/50">— Aucun joueur assigné —</option>
-                      {players.map((p) => (
-                        <option key={p.id} value={p.id} className="bg-[#1E1941] text-white">{p.pseudo}</option>
-                      ))}
-                    </select>
+                      onValueChange={setRecoverPlayerId}
+                      className="rounded-xl! bg-white/5! px-3.5! py-2.5!"
+                      options={[
+                        { value: "", label: "— Conserver le joueur original —", muted: true },
+                        { value: "none", label: "— Aucun joueur assigné —", muted: true },
+                        ...players.map((p) => ({ value: String(p.id), label: p.pseudo })),
+                      ]}
+                    />
                   </div>
                 )}
               </div>
@@ -842,24 +843,13 @@ export function PJWizard({ campaignId, onClose, onSuccess, playerMode = false }:
                 <label className="text-[10px] uppercase tracking-[0.15em] text-white/60">
                   Joueur rattaché
                 </label>
-                <select
+                <AppSelect
+                  variant="box"
                   value={selectedPlayerId}
-                  onChange={(e) => setSelectedPlayerId(e.target.value)}
-                  className="w-full bg-white/5 border border-white/15 focus:border-[#E3CCCD]/50 rounded-xl px-3.5 py-2.5 text-white text-sm outline-none transition-colors appearance-none cursor-pointer"
-                >
-                  <option value="" className="bg-[#1E1941] text-white/50">
-                    — Aucun joueur assigné —
-                  </option>
-                  {players.map((p) => (
-                    <option
-                      key={p.id}
-                      value={p.id}
-                      className="bg-[#1E1941] text-white"
-                    >
-                      {p.pseudo}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={setSelectedPlayerId}
+                  className="rounded-xl! bg-white/5! px-3.5! py-2.5!"
+                  options={[{ value: "", label: "— Aucun joueur assigné —", muted: true }, ...players.map((p) => ({ value: String(p.id), label: p.pseudo }))]}
+                />
               </div>
               )}
             </div>

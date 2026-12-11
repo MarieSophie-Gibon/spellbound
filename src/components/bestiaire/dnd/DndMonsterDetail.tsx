@@ -232,8 +232,8 @@ function BlockSection({ title, blocks, emptyLabel }: { title: string; blocks: Dn
   );
 }
 
-/** Historique d'un PNJ : chronique repliable, façon page de journal (lettrine, texte serif, filet latéral). */
-function BackstorySection({ backstory }: { backstory: string | null }) {
+/** Historique d'un PNJ (ou passé d'un PJ) : chronique repliable, façon page de journal (lettrine, texte serif, filet latéral). */
+export function BackstorySection({ backstory, title = "Historique" }: { backstory: string | null; title?: string }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -247,7 +247,7 @@ function BackstorySection({ backstory }: { backstory: string | null }) {
         <span className="shrink-0 w-7 h-7 rounded-full border border-[#E3CCCD]/40 bg-[#E3CCCD]/10 flex items-center justify-center text-[#E3CCCD] group-hover:bg-[#E3CCCD]/20 transition-colors">
           <ScrollText className="w-3.5 h-3.5" />
         </span>
-        <span className="font-serif italic text-lg text-[#E3CCCD] tracking-wide">Historique</span>
+        <span className="font-serif italic text-lg text-[#E3CCCD] tracking-wide">{title}</span>
         <span className="flex-1 h-px bg-linear-to-r from-[#E3CCCD]/40 to-transparent" />
         <ChevronDown className={`w-4 h-4 text-[#E3CCCD]/70 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
       </button>
@@ -260,7 +260,7 @@ function BackstorySection({ backstory }: { backstory: string | null }) {
                 {backstory}
               </p>
             ) : (
-              <p className="font-serif text-[13px] text-white/40 italic">Aucun historique renseigné.</p>
+              <p className="font-serif text-[13px] text-white/40 italic">{title === "Historique" ? "Aucun historique renseigné." : `${title} : rien de renseigné.`}</p>
             )}
           </div>
         </div>

@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { AppSelect } from "@/components/ui/AppSelect";
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -447,17 +448,19 @@ export function PageEditor({
               </div>
             ) : (
               <div className="flex-1 flex items-center bg-[#1E1941]/40 border border-[#E3CCCD]/30 rounded-lg hover:border-[#E3CCCD]/60 transition-colors">
-                <select
-                  value={selectedCatId}
-                  onChange={(e) => e.target.value === "NEW" ? (setIsCreatingCat(true), setSelectedCatId("")) : setSelectedCatId(e.target.value)}
-                  className="flex-1 bg-transparent px-3 py-1.5 text-white/80 text-[13px] outline-none cursor-pointer"
-                >
-                  <option value="" className="bg-[#1E1941]">Catégorie</option>
-                  {mainCategories.map((cat) => (
-                    <option key={cat.id} value={cat.id} className="bg-[#1E1941]">{cat.name}</option>
-                  ))}
-                  <option value="NEW" className="bg-[#1E1941] font-bold">➕ Créer catégorie...</option>
-                </select>
+                <div className="flex-1 min-w-0">
+                  <AppSelect
+                    value={selectedCatId}
+                    onValueChange={(v) => v === "NEW" ? (setIsCreatingCat(true), setSelectedCatId("")) : setSelectedCatId(v)}
+                    placeholder="Catégorie"
+                    className="border-0! px-3! text-[13px]!"
+                    options={[
+                      { value: "", label: "Catégorie", muted: true },
+                      ...mainCategories.map((cat) => ({ value: String(cat.id), label: cat.name })),
+                      { value: "NEW", label: "➕ Créer catégorie..." },
+                    ]}
+                  />
+                </div>
                 {selectedCatId && (
                   <div className="flex items-center gap-1 pr-2 shrink-0">
                     <button
@@ -487,18 +490,20 @@ export function PageEditor({
               </div>
             ) : (
               <div className={`flex-1 flex items-center bg-[#1E1941]/40 border border-[#E3CCCD]/30 rounded-lg transition-colors ${!selectedCatId && !isCreatingCat ? "opacity-30" : "hover:border-[#E3CCCD]/60"}`}>
-                <select
-                  value={selectedSubCatId}
-                  disabled={!selectedCatId && !isCreatingCat}
-                  onChange={(e) => e.target.value === "NEW" ? setIsCreatingSubCat(true) : setSelectedSubCatId(e.target.value)}
-                  className="flex-1 bg-transparent px-3 py-1.5 text-white/80 text-[13px] outline-none cursor-pointer"
-                >
-                  <option value="" className="bg-[#1E1941]">Sous-catégorie</option>
-                  {subCategories.map((sub) => (
-                    <option key={sub.id} value={sub.id} className="bg-[#1E1941]">{sub.name}</option>
-                  ))}
-                  <option value="NEW" className="bg-[#1E1941] font-bold">➕ Créer sous-catégorie...</option>
-                </select>
+                <div className="flex-1 min-w-0">
+                  <AppSelect
+                    value={selectedSubCatId}
+                    disabled={!selectedCatId && !isCreatingCat}
+                    onValueChange={(v) => v === "NEW" ? setIsCreatingSubCat(true) : setSelectedSubCatId(v)}
+                    placeholder="Sous-catégorie"
+                    className="border-0! px-3! text-[13px]! disabled:opacity-100!"
+                    options={[
+                      { value: "", label: "Sous-catégorie", muted: true },
+                      ...subCategories.map((sub) => ({ value: String(sub.id), label: sub.name })),
+                      { value: "NEW", label: "➕ Créer sous-catégorie..." },
+                    ]}
+                  />
+                </div>
                 {selectedSubCatId && (
                   <div className="flex items-center gap-1 pr-2 shrink-0">
                     <button

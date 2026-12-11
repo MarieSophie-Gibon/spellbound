@@ -1,3 +1,4 @@
+import { AppSelect } from "@/components/ui/AppSelect";
 import type { ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { DndSpellPicker, type DndSpellOption } from "@/components/compendium/dnd/DndSpellPicker";
@@ -253,21 +254,14 @@ export function DndFeatureEditor({
                           <span className="text-[11px] text-white/35">ou</span>
                           <label className="flex items-center gap-1.5">
                             <span className={`text-[11px] ${usesMode === "tableau" ? "text-[#E3CCCD]" : "text-white/40"}`}>selon la colonne</span>
-                            <select
+                            <AppSelect
+                              variant="box"
                               value={usesMode === "tableau" ? (feature.usesColumn ?? "") : ""}
-                              onChange={(e) => update(feature.key, { usesMode: e.target.value ? "tableau" : "nombre", usesColumn: e.target.value || null })}
+                              onValueChange={(v) => update(feature.key, { usesMode: v ? "tableau" : "nombre", usesColumn: v || null })}
                               aria-label={`Colonne du tableau qui donne les utilisations ${ctx}`}
-                              className={`rounded-md border bg-[#1E1941] px-1.5 py-0.5 text-[11px] outline-none ${
-                                usesMode === "tableau" ? "border-[#E3CCCD]/50 text-white" : "border-white/15 text-white/45"
-                              }`}
-                            >
-                              <option value="">—</option>
-                              {usesColumns.map((c) => (
-                                <option key={c.key} value={c.key}>
-                                  {c.label}
-                                </option>
-                              ))}
-                            </select>
+                              className={`w-auto! min-w-24 py-0.5! px-1.5! text-[11px]! ${usesMode === "tableau" ? "border-[#E3CCCD]/50" : "text-white/45!"}`}
+                              options={[{ value: "", label: "—", muted: true }, ...usesColumns.map((c) => ({ value: c.key, label: c.label }))]}
+                            />
                             <span className="text-[11px] text-white/35">du tableau</span>
                           </label>
                         </>

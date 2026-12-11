@@ -1,3 +1,4 @@
+import { AppSelect } from "@/components/ui/AppSelect";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Image as ImageIcon, UploadCloud } from "lucide-react";
@@ -142,17 +143,13 @@ export function CreateCampaign({ open, onOpenChange, onCreated, initialData }: C
 
             <div className="space-y-1.5">
               <label className="text-[10px] uppercase tracking-[0.15em] text-white/60">Système de jeu *</label>
-              <select
+              <AppSelect
+                variant="box"
                 value={system}
-                onChange={e => setSystem(e.target.value as RpgSystem)}
-                className="w-full bg-white/5 border border-white/20 focus:border-white/35 rounded-xl px-3 py-2.5 text-white text-sm outline-none transition-colors cursor-pointer"
-              >
-                {RPG_SYSTEMS.map((s) => (
-                  <option key={s.value} value={s.value} className="bg-[#1E1941] text-white">
-                    {s.label}
-                  </option>
-                ))}
-              </select>
+                onValueChange={v => setSystem(v as RpgSystem)}
+                className="rounded-xl! py-2.5! bg-white/5!"
+                options={RPG_SYSTEMS.map((s) => ({ value: s.value, label: s.label }))}
+              />
             </div>
           </div>
 

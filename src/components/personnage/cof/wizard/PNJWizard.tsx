@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { AppSelect } from "@/components/ui/AppSelect";
 import React, { useState, useEffect, useRef } from "react";
 import { ModalLayout } from "@/components/ui/ModalLayout";
 import {
@@ -1126,20 +1127,14 @@ export function PNJWizard({ campaignId, onClose, onSuccess }: PNJWizardProps) {
                     </span>
                   </label>
                   {useMagePath && (
-                    <select
+                    <AppSelect
+                      variant="box"
                       value={selectedMageVoieId}
-                      onChange={(e) => setSelectedMageVoieId(e.target.value)}
-                      className="w-full bg-violet-900/40 border border-violet-500/30 focus:border-violet-400 rounded-xl px-3.5 py-2.5 text-violet-100 text-sm outline-none transition-colors appearance-none cursor-pointer"
-                    >
-                      <option value="" className="bg-[#1E1941] text-white/50">
-                        — Sélectionnez votre Voie de Magie —
-                      </option>
-                      {familleVoies.map((v: any) => (
-                        <option key={v.id} value={v.id} disabled={selectedFamilleVoieIds.includes(v.id)} className="bg-[#1E1941] text-white">
-                          {v.nom}
-                        </option>
-                      ))}
-                    </select>
+                      onValueChange={setSelectedMageVoieId}
+                      placeholder="— Sélectionnez votre Voie de Magie —"
+                      className="rounded-xl! bg-violet-900/40! border-violet-500/30! focus:border-violet-400! text-violet-100! px-3.5! py-2.5!"
+                      options={familleVoies.map((v: any) => ({ value: String(v.id), label: v.nom, disabled: selectedFamilleVoieIds.includes(v.id) }))}
+                    />
                   )}
                 </div>
               </div>
