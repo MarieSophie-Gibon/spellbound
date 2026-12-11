@@ -88,13 +88,31 @@ export function Lobby({ onSelectCampaign, onCreateCampaign }: LobbyProps) {
     resizeObserver.observe(el);
     resizeObserver.observe(content);
 
+    // Molette verticale → défilement horizontal de la rangée de cartes
+    const handleWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) return;
+      const maxScrollLeft = el.scrollWidth - el.clientWidth;
+      if (maxScrollLeft <= 1) return;
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+
+      const delta = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * el.clientWidth : e.deltaY;
+      const atStart = el.scrollLeft <= 0 && delta < 0;
+      const atEnd = el.scrollLeft >= maxScrollLeft - 1 && delta > 0;
+      if (atStart || atEnd) return;
+
+      e.preventDefault();
+      el.scrollLeft += delta;
+    };
+
     el.addEventListener("scroll", updateRailState, { passive: true });
+    el.addEventListener("wheel", handleWheel, { passive: false });
     window.addEventListener("resize", updateRailState);
 
     return () => {
       window.cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       el.removeEventListener("scroll", updateRailState);
+      el.removeEventListener("wheel", handleWheel);
       window.removeEventListener("resize", updateRailState);
     };
   }, [isMobile, sortedCampaigns.length]);
