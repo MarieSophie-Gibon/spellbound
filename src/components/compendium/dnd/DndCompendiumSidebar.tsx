@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ArrowLeft, Award, BookOpen, ChevronDown, Compass, Plus, Sparkles, Swords, Users, type LucideIcon } from "lucide-react";
 
-function SectionPanel({ open, children }: { open: boolean; children: ReactNode }) {
+export function SectionPanel({ open, children }: { open: boolean; children: ReactNode }) {
   return (
     <div className={`grid transition-all duration-200 ease-in-out ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
       <div className="overflow-hidden">{children}</div>
@@ -42,7 +42,7 @@ interface DndCompendiumSidebarProps {
   onCreate?: (section: DndSection) => void;
 }
 
-function SectionHeader({ label, isOpen, onToggle }: { label: string; isOpen: boolean; onToggle: () => void }) {
+export function SectionHeader({ label, isOpen, onToggle }: { label: string; isOpen: boolean; onToggle: () => void }) {
   return (
     <button
       onClick={onToggle}
@@ -89,12 +89,8 @@ export function DndCompendiumSidebar({
       <div className="flex-1 min-h-0 overflow-y-auto py-2 px-3 scrollbar-thin scrollbar-thumb-white/5">
         <div className="w-full">
           {isBestiaireMode ? (
-            <>
-              <SectionHeader label="Créatures" isOpen={activeSection === "bestiaire"} onToggle={() => toggleSection("bestiaire")} />
-              <EmptySection open={activeSection === "bestiaire"} label="Aucune créature.">
-                {sectionContent?.bestiaire}
-              </EmptySection>
-            </>
+            // Une seule section : ses catégories (types de créature) sont affichées directement.
+            (sectionContent?.bestiaire ?? <div className="text-[11px] text-white/30 italic py-1.5 px-2">Aucune créature.</div>)
           ) : (
             DND_COMPENDIUM_SECTIONS.map((section) => (
               <div key={section.id}>

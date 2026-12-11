@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { BookOpen, Loader2, Plus, Skull, Users } from "lucide-react";
-import type { DndSection } from "@/components/compendium/dnd/DndCompendiumSidebar";
+import { SectionHeader, SectionPanel, type DndSection } from "@/components/compendium/dnd/DndCompendiumSidebar";
 import { DndSpellList } from "@/components/compendium/dnd/sorts/DndSpellList";
 import { DndSpellWizard } from "@/components/compendium/dnd/sorts/DndSpellWizard";
 import { DndFeatList } from "@/components/compendium/dnd/dons/DndFeatList";
@@ -785,22 +785,44 @@ export function DndSpeciesSidebarList({ campaignId, ...rest }: SidebarListProps)
   return <SidebarItemList items={data} isLoading={isLoading} empty="Aucune espèce." {...rest} />;
 }
 
-/** Liste des créatures sous « Créatures » dans la barre latérale du bestiaire, regroupées par type. */
-export function DndMonstersSidebarList({ campaignId, hideCampaignMonsters, ...rest }: SidebarListProps & { hideCampaignMonsters?: boolean }) {
+/**
+ * Barre latérale du bestiaire : une catégorie repliable par type de créature (seuls les types
+ * qui ont des monstres). Une catégorie ouverte à la fois ; celle du monstre affiché s'ouvre d'elle-même.
+ */
+export function DndMonstersSidebarList({ campaignId, hideCampaignMonsters, selectedId, onSelect }: SidebarListProps & { hideCampaignMonsters?: boolean }) {
   const { data, isLoading } = useDndMonsters(campaignId);
   const groups = groupMonstersByType(visibleMonsters(data, hideCampaignMonsters));
-  if (isLoading || groups.length === 0) return <SidebarItemList items={[]} isLoading={isLoading} empty="Aucune créature." {...rest} />;
+  const selectedType = groups.find((g) => g.monsters.some((m) => m.id === selectedId))?.type ?? null;
+  // undefined = pas encore de choix de l'utilisateur : on suit le monstre affiché, sinon le premier type.
+  const [openType, setOpenType] = useState<string | null | undefined>(undefined);
+  const [followedSelection, setFollowedSelection] = useState(selectedType);
+  if (selectedType !== followedSelection) {
+    // Nouveau monstre affiché (ex. après une création) : on ouvre sa catégorie.
+    setFollowedSelection(selectedType);
+    if (selectedType) setOpenType(selectedType);
+  }
+  const currentOpen = openType === undefined ? (selectedType ?? groups[0]?.type ?? null) : openType;
+
+  if (isLoading || groups.length === 0) return <SidebarItemList items={[]} isLoading={isLoading} empty="Aucune créature." onSelect={onSelect} />;
   return (
     <>
-      {groups.map((group) => (
-        <div key={group.type} role="group" aria-label={group.label} className="pb-1">
-          <p className="flex items-center justify-between px-2.5 pt-1.5 pb-0.5 text-[9px] uppercase tracking-widest text-[#E3CCCD]/55">
-            <span>{group.label}</span>
-            <span className="text-white/30 tabular-nums">{group.monsters.length}</span>
-          </p>
-          <SidebarItemList items={group.monsters} isLoading={false} empty="" {...rest} />
-        </div>
-      ))}
+      {groups.map((group) => {
+        const isOpen = currentOpen === group.type;
+        return (
+          <div key={group.type}>
+            <SectionHeader
+              label={`${group.label} (${group.monsters.length})`}
+              isOpen={isOpen}
+              onToggle={() => setOpenType(isOpen ? null : group.type)}
+            />
+            <SectionPanel open={isOpen}>
+              <div className="mt-1 space-y-0.5 ml-2 border-l border-[#E3CCCD]/20 pl-2 mb-1">
+                <SidebarItemList items={group.monsters} isLoading={false} empty="" selectedId={selectedId} onSelect={onSelect} />
+              </div>
+            </SectionPanel>
+          </div>
+        );
+      })}
     </>
   );
 }
