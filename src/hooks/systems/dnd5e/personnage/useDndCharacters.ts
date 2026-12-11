@@ -64,9 +64,31 @@ export function useLevelUpDndCharacter() {
 }
 
 /** Ce qui se modifie directement depuis la fiche, sans passer par le wizard. */
-export type DndCharacterSheetPatch = Partial<Pick<DndCharacter, "hp_current" | "hp_temp" | "xp" | "cantrip_ids" | "spell_ids" | "resources" | "class_resource_used">>;
+export type DndCharacterSheetPatch = Partial<
+  Pick<
+    DndCharacter,
+    | "hp_current"
+    | "hp_temp"
+    | "xp"
+    | "cantrip_ids"
+    | "spell_ids"
+    | "resources"
+    | "class_resource_used"
+    | "name"
+    | "description"
+    | "backstory"
+    | "alignment"
+    | "base_abilities"
+    | "ability_method"
+    | "inventory"
+    | "purse_cp"
+    | "languages"
+    | "bonuses"
+    | "extra_proficiencies"
+  >
+>;
 
-/** Suivi en jeu depuis la fiche : PV, PX, sorts préparés, ressources. */
+/** Suivi en jeu et modification directe depuis la fiche : PV, PX, sorts préparés, ressources, valeurs, bonus et maîtrises. */
 export function useUpdateDndCharacterTracking() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -1,3 +1,4 @@
+import { AppSelect } from "@/components/ui/AppSelect";
 import { useMemo, useState } from "react";
 import { Dices, Minus, Plus, Sparkles, TriangleAlert } from "lucide-react";
 import { RecapField, RecapGrid, RecapImage, RecapSection, WizardRecap } from "@/components/compendium/cof/WizardRecap";
@@ -234,19 +235,15 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
             label="Niveau de départ"
             hint={isMJ ? "En général, un personnage débute au niveau 1 avec 0 PX ; le MD peut le faire débuter plus haut." : "Votre personnage débute au niveau 1 ; le MD peut le faire débuter plus haut."}
           >
-            <select
-              value={draft.level}
-              onChange={(e) => setLevel(Number(e.target.value))}
+            <AppSelect
+              variant="box"
+              value={String(draft.level)}
+              onValueChange={(v) => setLevel(Number(v))}
               disabled={!isMJ}
               aria-label="Niveau de départ"
-              className="bg-[#1E1941] border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white outline-none focus:border-[#E3CCCD]/50 disabled:opacity-50"
-            >
-              {Array.from({ length: DND_MAX_CHARACTER_LEVEL }, (_, i) => i + 1).map((l) => (
-                <option key={l} value={l}>
-                  Niveau {l}
-                </option>
-              ))}
-            </select>
+              className="w-40!"
+              options={Array.from({ length: DND_MAX_CHARACTER_LEVEL }, (_, i) => ({ value: String(i + 1), label: `Niveau ${i + 1}` }))}
+            />
           </Field>
 
           {cls && requiresSubclass(subclasses, draft.level) && (
@@ -546,19 +543,14 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
             </Field>
             <Field label="Joueur">
               {isMJ ? (
-                <select
+                <AppSelect
+                  variant="box"
                   value={draft.user_id ?? ""}
-                  onChange={(e) => update("user_id", e.target.value || null)}
+                  onValueChange={(v) => update("user_id", v || null)}
                   aria-label="Joueur"
-                  className="w-full bg-[#1E1941] border border-white/15 rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-[#E3CCCD]/50"
-                >
-                  <option value="">Aucun joueur</option>
-                  {players.map((p) => (
-                    <option key={p.user_id} value={p.user_id}>
-                      {p.pseudo}
-                    </option>
-                  ))}
-                </select>
+                  className="py-2.5!"
+                  options={[{ value: "", label: "Aucun joueur", muted: true }, ...players.map((p) => ({ value: p.user_id, label: p.pseudo }))]}
+                />
               ) : (
                 <p className="py-3 text-sm text-white/70">{playerName(draft.user_id)}</p>
               )}
@@ -593,16 +585,6 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
             </div>
           )}
 
-          <Field label="Classe d'armure fixée" hint={`Laissez vide pour la calculer (actuellement ${sheet.armorClass.value} : ${sheet.armorClass.detail}).`}>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={draft.armor_class_override}
-              onChange={(e) => update("armor_class_override", e.target.value)}
-              placeholder="Calculée"
-              className={`${lineInput} max-w-40`}
-            />
-          </Field>
         </div>
       )}
 
@@ -631,10 +613,10 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
               <StatPill label="PV max" value={String(sheet.hpMax)} />
               <StatPill label="Dés de vie" value={`${sheet.hitDice.count}${sheet.hitDice.die}`} />
               <StatPill label="CA" value={String(sheet.armorClass.value)} hint={sheet.armorClass.detail} />
-              <StatPill label="Initiative" value={formatBonus(sheet.initiative)} />
+              <StatPill label="Initiative" value={formatBonus(sheet.initiative.value)} />
               <StatPill label="Vitesse" value={sheet.speedM !== null ? formatSpeed(sheet.speedM) : "—"} />
               <StatPill label="Maîtrise" value={formatBonus(sheet.proficiencyBonus)} />
-              <StatPill label="Perc. passive" value={String(sheet.passivePerception)} />
+              <StatPill label="Perc. passive" value={String(sheet.passivePerception.value)} />
             </div>
           </RecapSection>
 
@@ -809,20 +791,17 @@ function AbilitiesStep({
                 </th>
                 <td className="text-center">
                   {pool ? (
-                    <select
-                      value={base ?? ""}
-                      onChange={(e) => assign(a, e.target.value ? Number(e.target.value) : null)}
-                      aria-label={`Valeur de ${DND_ABILITY_LABELS[a]}`}
-                      disabled={pool.length !== 6}
-                      className="bg-[#1E1941] border border-white/15 rounded-md px-2 py-1 text-sm text-white outline-none focus:border-[#E3CCCD]/50 disabled:opacity-40"
-                    >
-                      <option value="">—</option>
-                      {[...new Set(pool)].sort((x, y) => y - x).map((v) => (
-                        <option key={v} value={v}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="inline-block w-20">
+                      <AppSelect
+                        variant="box"
+                        value={base === null ? "" : String(base)}
+                        onValueChange={(v) => assign(a, v ? Number(v) : null)}
+                        aria-label={`Valeur de ${DND_ABILITY_LABELS[a]}`}
+                        disabled={pool.length !== 6}
+                        className="py-1! px-2!"
+                        options={[{ value: "", label: "—", muted: true }, ...[...new Set(pool)].sort((x, y) => y - x).map((v) => ({ value: String(v), label: String(v) }))]}
+                      />
+                    </div>
                   ) : draft.ability_method === "achat" ? (
                     <span className="inline-flex items-center gap-1.5">
                       <button

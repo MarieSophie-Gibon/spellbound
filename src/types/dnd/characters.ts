@@ -11,7 +11,8 @@ import type { DndBackground, DndSkill } from "@/types/dnd/backgrounds";
 import { DND_ABILITIES, DND_SKILLS, sortSkills } from "@/types/dnd/backgrounds";
 import type { DndClass, DndHitDie, DndProgressionRow, DndSubclass } from "@/types/dnd/classes";
 import { DND_ARMOR_TRAININGS, DND_WEAPON_TRAININGS, defaultProficiencyBonus } from "@/types/dnd/classes";
-import type { DndEquipment } from "@/types/dnd/equipment";
+import type { DndCoinUnit, DndEquipment } from "@/types/dnd/equipment";
+import { priceToCopper } from "@/types/dnd/equipment";
 import type { DndFeature } from "@/types/dnd/features";
 import { DND_MAX_CHARACTER_LEVEL } from "@/types/dnd/features";
 import type { DndImageFrame } from "@/types/dnd/imageFrame";
@@ -131,11 +132,18 @@ export interface DndCharacter {
   spell_ids: string[];
   hp_current: number | null;
   hp_temp: number;
-  armor_class_override: number | null;
+  /** Inventaire ; null tant qu'il n'a pas été modifié (équipement de départ). */
+  inventory: DndInventoryItem[] | null;
+  /** Bourse en pièces de cuivre ; null tant qu'elle n'a pas été modifiée (or de départ). */
+  purse_cp: number | null;
   /** Ressources ajoutées sur la fiche. */
   resources: DndCustomResource[];
   /** Points dépensés de la ressource de classe. */
   class_resource_used: number;
+  /** Bonus ajoutés par le joueur (objets, aptitudes, effets). */
+  bonuses: DndCharacterBonus[];
+  /** Maîtrises ajoutées en plus de la classe et de l'historique. */
+  extra_proficiencies: DndExtraProficiencies;
   description: string | null;
   backstory: string | null;
   updated_at: string;
@@ -220,9 +228,12 @@ export interface DbCharacterRow {
   spell_ids: unknown;
   hp_current: number | null;
   hp_temp: number | null;
-  armor_class_override: number | null;
+  inventory?: unknown;
+  purse_cp?: number | null;
   resources?: unknown;
   class_resource_used?: number | null;
+  bonuses?: unknown;
+  extra_proficiencies?: unknown;
   description: string | null;
   backstory: string | null;
   updated_at: string;
@@ -259,9 +270,12 @@ export function rowToCharacter(row: DbCharacterRow): DndCharacter {
     spell_ids: stringArray(row.spell_ids),
     hp_current: isInt(row.hp_current) ? row.hp_current : null,
     hp_temp: isInt(row.hp_temp) && row.hp_temp > 0 ? row.hp_temp : 0,
-    armor_class_override: isInt(row.armor_class_override) ? row.armor_class_override : null,
+    inventory: row.inventory === null || row.inventory === undefined ? null : parseInventory(row.inventory),
+    purse_cp: isInt(row.purse_cp) && row.purse_cp >= 0 ? row.purse_cp : null,
     resources: parseResources(row.resources),
     class_resource_used: isInt(row.class_resource_used) && row.class_resource_used > 0 ? row.class_resource_used : 0,
+    bonuses: parseBonuses(row.bonuses),
+    extra_proficiencies: parseExtraProficiencies(row.extra_proficiencies),
     description: row.description,
     backstory: row.backstory,
     updated_at: row.updated_at,
@@ -509,54 +523,356 @@ export function classSpellList<S extends { classes: { id: string }[] }>(spells: 
 
 // ── Équipement ─────────────────────────────────────────────────────────
 
-export interface DndInventoryLine {
+/** Objet de l'inventaire d'un PJ. */
+export interface DndInventoryItem {
+  id: string;
+  /** Objet du compendium ; null pour un objet libre. */
+  equipment_id: string | null;
+  /** Nom affiché (celui du compendium au moment de l'ajout, ou saisi). */
   name: string;
   quantity: number;
-  /** Objet du compendium ; null pour l'ensemble d'équipement de l'historique (texte libre). */
+  /** Porté ou équipé : les armures équipées font la CA, les bonus d'un objet ne comptent que s'il est équipé. */
+  equipped: boolean;
+  notes: string;
+}
+
+/** Objet de l'inventaire avec sa fiche du compendium. */
+export interface DndInventoryLine extends DndInventoryItem {
   equipment: DndEquipment | null;
 }
 
-/** Équipement de départ : choix de classe + ensemble de l'historique (ou 50 po). */
+export function parseInventory(value: unknown): DndInventoryItem[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).flatMap((r, i): DndInventoryItem[] => {
+    const name = typeof r.name === "string" ? r.name.trim() : "";
+    if (!name) return [];
+    return [
+      {
+        id: typeof r.id === "string" && r.id ? r.id : `objet-${i}`,
+        equipment_id: typeof r.equipment_id === "string" && r.equipment_id ? r.equipment_id : null,
+        name,
+        quantity: isInt(r.quantity) && r.quantity > 0 ? r.quantity : 1,
+        equipped: r.equipped === true,
+        notes: typeof r.notes === "string" ? r.notes : "",
+      },
+    ];
+  });
+}
+
+const isBodyArmor = (e: DndEquipment | null) => !!e && e.kind === "armure" && e.armor_class !== null && !!e.armor_category;
+const isShield = (e: DndEquipment | null) => !!e && e.kind === "armure" && e.armor_class !== null && !e.armor_category;
+
+/** Équipement de départ : choix de classe + ensemble de l'historique (ou 50 po). La meilleure armure et le bouclier sont équipés. */
 export function startingInventory(
   character: Pick<DndCharacter, "class_equipment_option" | "background_equipment_set">,
   ctx: Pick<DndCharacterContext, "cls" | "background" | "equipment">,
-): { items: DndInventoryLine[]; goldCp: number } {
+): { items: DndInventoryItem[]; goldCp: number } {
   const byId = new Map(ctx.equipment.map((e) => [e.id, e]));
   const option = ctx.cls?.starting_equipment[character.class_equipment_option] ?? ctx.cls?.starting_equipment[0] ?? null;
-  const items: DndInventoryLine[] = (option?.items ?? []).map((item) => {
+  const items: DndInventoryItem[] = (option?.items ?? []).map((item, i) => {
     const equipment = byId.get(item.equipment_id) ?? null;
-    return { name: equipment?.name ?? "Équipement introuvable", quantity: item.quantity, equipment };
+    return { id: `depart-${i}`, equipment_id: equipment?.id ?? null, name: equipment?.name ?? "Équipement introuvable", quantity: item.quantity, equipped: false, notes: "" };
   });
   let goldCp = option?.gold_cp ?? 0;
   const set = ctx.background?.equipment?.trim();
   if (ctx.background) {
-    if (character.background_equipment_set && set) items.push({ name: set, quantity: 1, equipment: null });
+    if (character.background_equipment_set && set) items.push({ id: "depart-historique", equipment_id: null, name: set, quantity: 1, equipped: false, notes: "" });
     else goldCp += BACKGROUND_GOLD_ALTERNATIVE_CP;
   }
+  const lines = items.map((item) => ({ item, equipment: item.equipment_id ? (byId.get(item.equipment_id) ?? null) : null }));
+  const best = (pick: (e: DndEquipment | null) => boolean) =>
+    lines.filter((l) => pick(l.equipment)).sort((a, b) => (b.equipment?.armor_class ?? 0) - (a.equipment?.armor_class ?? 0))[0]?.item;
+  for (const chosen of [best(isBodyArmor), best(isShield)]) if (chosen) chosen.equipped = true;
   return { items, goldCp };
+}
+
+/** Inventaire du PJ (celui de départ tant qu'il n'a pas été modifié), avec les fiches du compendium. */
+export function characterInventory(
+  character: Pick<DndCharacter, "inventory" | "class_equipment_option" | "background_equipment_set">,
+  ctx: Pick<DndCharacterContext, "cls" | "background" | "equipment">,
+): DndInventoryLine[] {
+  const byId = new Map(ctx.equipment.map((e) => [e.id, e]));
+  const items = character.inventory ?? startingInventory(character, ctx).items;
+  return items.map((item) => ({ ...item, equipment: item.equipment_id ? (byId.get(item.equipment_id) ?? null) : null }));
+}
+
+/** Bourse du PJ (or de départ tant qu'elle n'a pas été modifiée). */
+export function characterPurse(
+  character: Pick<DndCharacter, "purse_cp" | "class_equipment_option" | "background_equipment_set">,
+  ctx: Pick<DndCharacterContext, "cls" | "background" | "equipment">,
+): number {
+  return character.purse_cp ?? startingInventory(character, ctx).goldCp;
 }
 
 export interface DndArmorClassResult {
   value: number;
   /** « Cotte de mailles + Bouclier », « Sans armure (10 + Dex) ». */
   detail: string;
-  overridden: boolean;
 }
 
 /**
- * CA calculée : la meilleure armure de l'équipement (légère : + Dex ; intermédiaire : + Dex max 2 ;
- * lourde : sans Dex), sinon 10 + Dex ; + le meilleur bouclier (armure sans catégorie).
+ * CA calculée avec les armures équipées : armure (légère : + Dex ; intermédiaire : + Dex max 2 ; lourde : sans Dex),
+ * sinon 10 + Dex ; + le bouclier (armure sans catégorie).
  */
-export function computeArmorClass(items: DndInventoryLine[], dexMod: number, override: number | null): DndArmorClassResult {
-  if (override !== null) return { value: override, detail: "Valeur fixée manuellement", overridden: true };
-  const armors = items.map((i) => i.equipment).filter((e): e is DndEquipment => !!e && e.kind === "armure" && e.armor_class !== null);
+export function computeArmorClass(items: Pick<DndInventoryLine, "equipped" | "equipment">[], dexMod: number): DndArmorClassResult {
+  const worn = items.filter((i) => i.equipped).map((i) => i.equipment);
   const bodyValue = (e: DndEquipment) =>
     (e.armor_class ?? 0) + (e.armor_category === "legere" ? dexMod : e.armor_category === "intermediaire" ? Math.min(dexMod, 2) : 0);
-  const body = armors.filter((e) => e.armor_category).sort((a, b) => bodyValue(b) - bodyValue(a))[0] ?? null;
-  const shield = armors.filter((e) => !e.armor_category).sort((a, b) => (b.armor_class ?? 0) - (a.armor_class ?? 0))[0] ?? null;
+  const body = (worn.filter(isBodyArmor) as DndEquipment[]).sort((a, b) => bodyValue(b) - bodyValue(a))[0] ?? null;
+  const shield = (worn.filter(isShield) as DndEquipment[]).sort((a, b) => (b.armor_class ?? 0) - (a.armor_class ?? 0))[0] ?? null;
   const base = body ? bodyValue(body) : 10 + dexMod;
   const parts = [body ? body.name : "Sans armure (10 + Dex)", ...(shield ? [shield.name] : [])];
-  return { value: base + (shield?.armor_class ?? 0), detail: parts.join(" + "), overridden: false };
+  return { value: base + (shield?.armor_class ?? 0), detail: parts.join(" + ") };
+}
+
+// ── Inventaire et bourse (modifications depuis la fiche) ───────────────
+
+export interface DndInventoryAddInput {
+  equipment: DndEquipment | null;
+  /** Nom d'un objet libre (ignoré pour un objet du compendium). */
+  name: string;
+  quantity: string;
+}
+
+export function addInventoryItem(items: DndInventoryItem[], input: DndInventoryAddInput, newId: () => string): { error: string } | { items: DndInventoryItem[] } {
+  const quantity = Number(input.quantity.trim() || "1");
+  if (!Number.isInteger(quantity) || quantity < 1) return { error: "La quantité doit être un entier positif." };
+  const name = input.equipment?.name ?? input.name.trim();
+  if (!name) return { error: "Choisis un objet du compendium ou saisis un nom." };
+  // Même objet du compendium déjà présent et non équipé : on augmente la quantité.
+  const same = input.equipment ? items.find((i) => i.equipment_id === input.equipment?.id && !i.equipped) : undefined;
+  if (same) return { items: items.map((i) => (i === same ? { ...i, quantity: i.quantity + quantity } : i)) };
+  return { items: [...items, { id: newId(), equipment_id: input.equipment?.id ?? null, name, quantity, equipped: false, notes: "" }] };
+}
+
+/** Équipe ou retire un objet ; équiper une armure (ou un bouclier) retire celle déjà portée. */
+export function toggleEquipped(lines: DndInventoryLine[], id: string): DndInventoryItem[] {
+  const target = lines.find((l) => l.id === id);
+  if (!target) return lines.map(stripLine);
+  const equipping = !target.equipped;
+  const slot = isBodyArmor(target.equipment) ? isBodyArmor : isShield(target.equipment) ? isShield : null;
+  return lines.map((l) => {
+    if (l.id === id) return { ...stripLine(l), equipped: equipping };
+    if (equipping && slot && slot(l.equipment)) return { ...stripLine(l), equipped: false };
+    return stripLine(l);
+  });
+}
+
+export function stripLine({ id, equipment_id, name, quantity, equipped, notes }: DndInventoryItem): DndInventoryItem {
+  return { id, equipment_id, name, quantity, equipped, notes };
+}
+
+/** Retire un objet de l'inventaire, avec les bonus qui lui sont liés. */
+export function removeInventoryItem(character: Pick<DndCharacter, "bonuses">, lines: DndInventoryLine[], id: string): Pick<DndCharacter, "inventory" | "bonuses"> {
+  return { inventory: lines.filter((l) => l.id !== id).map(stripLine), bonuses: character.bonuses.filter((b) => b.item_id !== id) };
+}
+
+/** Ajoute ou retire des pièces : « 15 » « po ». */
+export function adjustPurse(purseCp: number, amount: string, unit: DndCoinUnit, sign: 1 | -1): { error: string } | { purse_cp: number } {
+  const cp = priceToCopper(amount, unit);
+  if (cp === null || Number.isNaN(cp) || cp <= 0) return { error: "Saisis un montant positif." };
+  const next = purseCp + sign * cp;
+  if (next < 0) return { error: "La bourse ne contient pas assez." };
+  return { purse_cp: next };
+}
+
+// ── Bonus et maîtrises ajoutés (objets, aptitudes, effets) ─────────────
+
+/**
+ * Un bonus de la fiche : valeur libre (item_id null, au plus une par cible) ou apporté par un objet de l'inventaire
+ * (compté seulement quand l'objet est équipé). `target` est un code :
+ * - « FOR »…« CHA » : valeur de caractéristique (30 au plus) ;
+ * - « min:FOR »… : valeur minimale de la caractéristique (gantelets, bandeau…), objets seulement ;
+ * - « save:FOR »…, « save:all » : jets de sauvegarde ;
+ * - « skill:<compétence> », « skill:all » : compétences ;
+ * - « passive_perception », « initiative », « ac », « speed », « hp_max », « hp_per_level », « spell_dc », « spell_attack ».
+ */
+export interface DndCharacterBonus {
+  id: string;
+  target: string;
+  value: number;
+  /** Objet de l'inventaire qui apporte le bonus ; null = bonus libre. */
+  item_id: string | null;
+}
+
+export interface DndBonusTargetGroup {
+  label: string;
+  options: { value: string; label: string }[];
+}
+
+export const DND_BONUS_TARGETS: DndBonusTargetGroup[] = [
+  { label: "Caractéristiques", options: DND_ABILITIES.map((a) => ({ value: a, label: DND_ABILITY_LABELS[a] })) },
+  {
+    label: "Valeur minimale",
+    options: DND_ABILITIES.map((a) => ({ value: `min:${a}`, label: `${DND_ABILITY_LABELS[a]} (valeur fixée)` })),
+  },
+  {
+    label: "Jets de sauvegarde",
+    options: [
+      { value: "save:all", label: "Tous les jets de sauvegarde" },
+      ...DND_ABILITIES.map((a) => ({ value: `save:${a}`, label: `Sauvegarde de ${DND_ABILITY_LABELS[a]}` })),
+    ],
+  },
+  {
+    label: "Compétences",
+    options: [{ value: "skill:all", label: "Toutes les compétences" }, ...DND_SKILLS.map((s) => ({ value: `skill:${s.value}`, label: s.label }))],
+  },
+  {
+    label: "Combat et défense",
+    options: [
+      { value: "ac", label: "Classe d'armure" },
+      { value: "initiative", label: "Initiative" },
+      { value: "speed", label: "Vitesse (m)" },
+      { value: "hp_max", label: "Points de vie max" },
+      { value: "hp_per_level", label: "Points de vie max par niveau" },
+      { value: "passive_perception", label: "Perception passive" },
+    ],
+  },
+  {
+    label: "Magie",
+    options: [
+      { value: "spell_dc", label: "DD des sorts" },
+      { value: "spell_attack", label: "Attaque avec un sort" },
+    ],
+  },
+];
+
+export function bonusTargetLabel(target: string): string {
+  for (const g of DND_BONUS_TARGETS) {
+    const o = g.options.find((x) => x.value === target);
+    if (o) return o.label;
+  }
+  return target;
+}
+
+const BONUS_TARGET_VALUES = new Set(DND_BONUS_TARGETS.flatMap((g) => g.options.map((o) => o.value)));
+
+export function isMinimumTarget(target: string): boolean {
+  return target.startsWith("min:");
+}
+
+export function parseBonuses(value: unknown): DndCharacterBonus[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((raw, i): DndCharacterBonus[] => {
+    if (!isRecord(raw)) return [];
+    if (typeof raw.target !== "string" || !BONUS_TARGET_VALUES.has(raw.target) || !isInt(raw.value)) return [];
+    const item_id = typeof raw.item_id === "string" && raw.item_id ? raw.item_id : null;
+    if (!item_id && isMinimumTarget(raw.target)) return [];
+    return [{ id: typeof raw.id === "string" && raw.id ? raw.id : `bonus-${i}`, target: raw.target, value: raw.value, item_id }];
+  });
+}
+
+/** « +2 », « -1 », ou « 19 » pour une valeur fixée. */
+export function formatBonusAmount(bonus: Pick<DndCharacterBonus, "target" | "value">): string {
+  return isMinimumTarget(bonus.target) ? `${bonus.value}` : bonus.value >= 0 ? `+${bonus.value}` : `${bonus.value}`;
+}
+
+/** Bonus qui s'appliquent : les bonus libres, et ceux des objets équipés (présents dans l'inventaire). */
+export function activeBonuses(bonuses: DndCharacterBonus[], inventory: Pick<DndInventoryItem, "id" | "name" | "equipped">[]): (DndCharacterBonus & { label: string })[] {
+  const byId = new Map(inventory.map((i) => [i.id, i]));
+  return bonuses.flatMap((b) => {
+    if (!b.item_id) return [{ ...b, label: `Bonus libre (${formatBonusAmount(b)})` }];
+    const item = byId.get(b.item_id);
+    return item?.equipped ? [{ ...b, label: `${item.name} (${formatBonusAmount(b)})` }] : [];
+  });
+}
+
+type LabeledBonus = DndCharacterBonus & { label: string };
+
+/** Somme des bonus visant `code`, avec leur origine. */
+export function sumBonuses(bonuses: LabeledBonus[], code: string): DndBonusedValue {
+  const matching = bonuses.filter((b) => b.target === code && b.value !== 0);
+  return { value: matching.reduce((s, b) => s + b.value, 0), sources: matching.map((b) => b.label) };
+}
+
+/** Plus haute valeur minimale imposée à une caractéristique, ou null. */
+export function minimumBonus(bonuses: LabeledBonus[], ability: DndAbility): DndBonusedValue | null {
+  const best = bonuses.filter((b) => b.target === `min:${ability}`).sort((a, b) => b.value - a.value)[0];
+  return best ? { value: best.value, sources: [best.label] } : null;
+}
+
+/** Valeur du bonus libre d'une cible (0 si aucun). */
+export function freeBonusValue(bonuses: DndCharacterBonus[], target: string): number {
+  return bonuses.find((b) => !b.item_id && b.target === target)?.value ?? 0;
+}
+
+/** Fixe le bonus libre d'une cible ; vide ou 0 le retire. */
+export function setFreeBonus(bonuses: DndCharacterBonus[], target: string, value: string, newId: () => string): { error: string } | { bonuses: DndCharacterBonus[] } {
+  const v = value.trim().replace(/^\+/, "");
+  const n = v === "" ? 0 : Number(v);
+  if (!Number.isInteger(n)) return { error: "Le bonus doit être un nombre entier (ex. 2 ou -1)." };
+  const others = bonuses.filter((b) => b.item_id || b.target !== target);
+  if (n === 0) return { bonuses: others };
+  const existing = bonuses.find((b) => !b.item_id && b.target === target);
+  return { bonuses: [...others, { id: existing?.id ?? newId(), target, value: n, item_id: null }] };
+}
+
+export interface DndItemBonusDraft {
+  item_id: string;
+  target: string;
+  value: string;
+}
+
+/** Ajoute un bonus apporté par un objet de l'inventaire. */
+export function addItemBonus(bonuses: DndCharacterBonus[], draft: DndItemBonusDraft, newId: () => string): { error: string } | { bonuses: DndCharacterBonus[] } {
+  if (!draft.item_id) return { error: "Choisis l'objet qui apporte le bonus." };
+  if (!BONUS_TARGET_VALUES.has(draft.target)) return { error: "Choisis ce que le bonus modifie." };
+  const n = Number(draft.value.trim().replace(/^\+/, ""));
+  if (!draft.value.trim() || !Number.isInteger(n)) return { error: "La valeur doit être un nombre entier." };
+  if (isMinimumTarget(draft.target) && (n < FREE_ABILITY_MIN || n > FREE_ABILITY_MAX)) return { error: `La valeur fixée doit être entre ${FREE_ABILITY_MIN} et ${FREE_ABILITY_MAX}.` };
+  if (!isMinimumTarget(draft.target) && n === 0) return { error: "Un bonus de 0 n'a aucun effet." };
+  return { bonuses: [...bonuses, { id: newId(), target: draft.target, value: n, item_id: draft.item_id }] };
+}
+export interface DndExtraProficiencies {
+  /** Compétences maîtrisées en plus de la classe et de l'historique. */
+  skills: DndSkill[];
+  /** Compétences avec expertise (doivent être maîtrisées). */
+  expertise: DndSkill[];
+  /** Jets de sauvegarde maîtrisés en plus de la classe. */
+  saves: DndAbility[];
+  /** Autres maîtrises en texte libre (outils, armes…). */
+  other: string[];
+}
+
+export function emptyExtraProficiencies(): DndExtraProficiencies {
+  return { skills: [], expertise: [], saves: [], other: [] };
+}
+
+export function parseExtraProficiencies(value: unknown): DndExtraProficiencies {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return emptyExtraProficiencies();
+  const r = value as Record<string, unknown>;
+  const skillValues = new Set<string>(DND_SKILLS.map((s) => s.value));
+  const strings = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string"))] : []);
+  return {
+    skills: strings(r.skills).filter((s): s is DndSkill => skillValues.has(s)),
+    expertise: strings(r.expertise).filter((s): s is DndSkill => skillValues.has(s)),
+    saves: strings(r.saves).filter((s): s is DndAbility => (DND_ABILITIES as readonly string[]).includes(s)),
+    other: strings(r.other).map((s) => s.trim()).filter(Boolean),
+  };
+}
+
+export type DndSkillProficiencyLevel = "aucune" | "maitrise" | "expertise";
+
+/**
+ * Fixe le niveau de maîtrise d'une compétence. Une maîtrise déjà donnée par la classe ou l'historique
+ * n'est jamais enregistrée en double : seule l'expertise s'ajoute ou se retire.
+ */
+export function setSkillProficiency(extra: DndExtraProficiencies, skill: DndSkill, level: DndSkillProficiencyLevel, grantedElsewhere: boolean): DndExtraProficiencies {
+  const without = (list: DndSkill[]) => list.filter((s) => s !== skill);
+  const skills = without(extra.skills);
+  const expertise = without(extra.expertise);
+  return {
+    ...extra,
+    skills: level !== "aucune" && !grantedElsewhere ? [...skills, skill] : skills,
+    expertise: level === "expertise" ? [...expertise, skill] : expertise,
+  };
+}
+
+export function toggleSaveProficiency(extra: DndExtraProficiencies, ability: DndAbility): DndExtraProficiencies {
+  return {
+    ...extra,
+    saves: extra.saves.includes(ability) ? extra.saves.filter((a) => a !== ability) : [...extra.saves, ability],
+  };
 }
 
 // ── Fiche calculée ─────────────────────────────────────────────────────
@@ -567,24 +883,40 @@ export interface DndSkillLine {
   ability: DndAbility;
   bonus: number;
   proficient: boolean;
-  /** Maîtrise venant de l'historique (sinon de la classe). */
-  fromBackground: boolean;
+  /** Expertise : bonus de maîtrise doublé. */
+  expertise: boolean;
+  /** Origine de la maîtrise. */
+  source: "historique" | "classe" | "ajout" | null;
+  /** Bonus ajoutés (objets, aptitudes…) inclus dans `bonus`. */
+  bonusSources: string[];
+}
+
+/** Une valeur calculée et les bonus ajoutés qu'elle inclut (pour l'afficher et l'expliquer). */
+export interface DndBonusedValue {
+  value: number;
+  sources: string[];
 }
 
 export interface DndCharacterSheet {
   abilities: DndAbilityScores;
+  /** Bonus ajoutés inclus dans chaque valeur de caractéristique. */
+  abilitySources: Record<DndAbility, string[]>;
   modifiers: DndAbilityScores;
   proficiencyBonus: number;
-  saves: Record<DndAbility, { bonus: number; proficient: boolean }>;
+  saves: Record<DndAbility, { bonus: number; proficient: boolean; fromClass: boolean; sources: string[] }>;
   skills: DndSkillLine[];
-  passivePerception: number;
+  passivePerception: DndBonusedValue;
   hpMax: number;
+  hpMaxSources: string[];
   hpCurrent: number;
   hitDice: { count: number; die: DndHitDie };
-  initiative: number;
-  armorClass: DndArmorClassResult;
+  initiative: DndBonusedValue;
+  armorClass: DndArmorClassResult & { sources: string[] };
   speedM: number | null;
-  spellcasting: (DndSpellLimits & { ability: DndAbility; saveDc: number; attackBonus: number }) | null;
+  speedSources: string[];
+  spellcasting:
+    | (DndSpellLimits & { ability: DndAbility; saveDc: number; attackBonus: number; dcSources: string[]; attackSources: string[] })
+    | null;
   resource: { name: string; max: number | null } | null;
   /** Ressource de classe puis ressources de la fiche, avec leur maximum calculé. */
   resources: DndResourceLine[];
@@ -592,6 +924,8 @@ export interface DndCharacterSheet {
   extras: { label: string; value: string }[];
   weaponTrainings: string[];
   armorTrainings: string[];
+  /** Maîtrises ajoutées en texte libre (outils, armes, armures…). */
+  otherProficiencies: string[];
   languages: string[];
   inventory: DndInventoryLine[];
   goldCp: number;
@@ -604,59 +938,122 @@ export interface DndCharacterSheet {
 export function deriveCharacter(character: DndCharacter, ctx: DndCharacterContext): DndCharacterSheet {
   const { cls, background, species } = ctx;
   const level = character.level;
-  const abilities = finalAbilities(character);
+  const extra = character.extra_proficiencies;
+  const inventory = characterInventory(character, ctx);
+  const bonuses = activeBonuses(character.bonuses, inventory);
+  const sum = (code: string) => sumBonuses(bonuses, code);
+
+  // Caractéristiques : création et niveaux (20 au plus), puis objets et effets (30 au plus), puis valeurs minimales.
+  const base = finalAbilities(character);
+  const abilitySources = {} as Record<DndAbility, string[]>;
+  const abilities = Object.fromEntries(
+    DND_ABILITIES.map((a) => {
+      const add = sum(a);
+      const min = minimumBonus(bonuses, a);
+      let value = Math.min(base[a] + add.value, Math.max(FREE_ABILITY_MAX, base[a]));
+      const sources = [...add.sources];
+      if (min && min.value > value) {
+        value = min.value;
+        sources.push(...min.sources);
+      }
+      abilitySources[a] = sources;
+      return [a, value];
+    }),
+  ) as DndAbilityScores;
   const modifiers = Object.fromEntries(DND_ABILITIES.map((a) => [a, abilityModifier(abilities[a])])) as DndAbilityScores;
   const pb = proficiencyBonusAt(cls, level);
 
+  const allSaves = sum("save:all");
   const saves = Object.fromEntries(
     DND_ABILITIES.map((a) => {
-      const proficient = !!cls?.saving_throws.includes(a);
-      return [a, { bonus: modifiers[a] + (proficient ? pb : 0), proficient }];
+      const fromClass = !!cls?.saving_throws.includes(a);
+      const proficient = fromClass || extra.saves.includes(a);
+      const own = sum(`save:${a}`);
+      return [a, { bonus: modifiers[a] + (proficient ? pb : 0) + own.value + allSaves.value, proficient, fromClass, sources: [...own.sources, ...allSaves.sources] }];
     }),
   ) as DndCharacterSheet["saves"];
 
   const backgroundSkills = background?.skill_proficiencies ?? [];
+  const allSkills = sum("skill:all");
   const skills: DndSkillLine[] = DND_SKILLS.map((s) => {
-    const fromBackground = backgroundSkills.includes(s.value);
-    const proficient = fromBackground || character.class_skills.includes(s.value);
-    return { skill: s.value, label: s.label, ability: s.ability, bonus: modifiers[s.ability] + (proficient ? pb : 0), proficient, fromBackground };
+    const source = backgroundSkills.includes(s.value)
+      ? "historique"
+      : character.class_skills.includes(s.value)
+        ? "classe"
+        : extra.skills.includes(s.value)
+          ? "ajout"
+          : null;
+    const proficient = source !== null;
+    const expertise = proficient && extra.expertise.includes(s.value);
+    const own = sum(`skill:${s.value}`);
+    return {
+      skill: s.value,
+      label: s.label,
+      ability: s.ability,
+      bonus: modifiers[s.ability] + (expertise ? 2 * pb : proficient ? pb : 0) + own.value + allSkills.value,
+      proficient,
+      expertise,
+      source,
+      bonusSources: [...own.sources, ...allSkills.sources],
+    };
   });
   const perception = skills.find((s) => s.skill === "perception")?.bonus ?? modifiers.SAG;
+  const passive = sum("passive_perception");
 
   const choices = normalizeLevelChoices(character.level_choices, level, cls);
-  const hpMax = Math.max(level, hitDieSize(cls) + choices.reduce((sum, c) => sum + c.hp_gain, 0) + level * modifiers.CON);
+  const hpBonus = sum("hp_max");
+  const hpPerLevel = sum("hp_per_level");
+  const hpMax = Math.max(level, hitDieSize(cls) + choices.reduce((s, c) => s + c.hp_gain, 0) + level * modifiers.CON + hpBonus.value + level * hpPerLevel.value);
   const hpCurrent = Math.min(character.hp_current ?? hpMax, hpMax);
 
-  const { items, goldCp } = startingInventory(character, ctx);
+
   const limits = spellLimits(cls, level);
   const spellAbility = cls?.spellcasting_ability ?? null;
   const row = progressionRow(cls, level);
+  const init = sum("initiative");
+  const ac = sum("ac");
+  const armor = computeArmorClass(inventory, modifiers.DEX);
+  const speed = sum("speed");
+  const dc = sum("spell_dc");
+  const attack = sum("spell_attack");
 
   return {
     abilities,
+    abilitySources,
     modifiers,
     proficiencyBonus: pb,
     saves,
     skills,
-    passivePerception: 10 + perception,
+    passivePerception: { value: 10 + perception + passive.value, sources: passive.sources },
     hpMax,
+    hpMaxSources: [...hpBonus.sources, ...hpPerLevel.sources],
     hpCurrent,
     hitDice: { count: level, die: cls?.hit_die ?? "d8" },
-    initiative: modifiers.DEX,
-    armorClass: computeArmorClass(items, modifiers.DEX, character.armor_class_override),
-    speedM: species?.speed_m ?? null,
+    initiative: { value: modifiers.DEX + init.value, sources: init.sources },
+    // Une CA fixée à la main reste telle quelle.
+    armorClass: { ...armor, value: armor.value + ac.value, sources: ac.sources },
+    speedM: species ? species.speed_m + speed.value : null,
+    speedSources: speed.sources,
     spellcasting:
       limits && spellAbility
-        ? { ...limits, ability: spellAbility, saveDc: 8 + modifiers[spellAbility] + pb, attackBonus: modifiers[spellAbility] + pb }
+        ? {
+            ...limits,
+            ability: spellAbility,
+            saveDc: 8 + modifiers[spellAbility] + pb + dc.value,
+            attackBonus: modifiers[spellAbility] + pb + attack.value,
+            dcSources: dc.sources,
+            attackSources: attack.sources,
+          }
         : null,
     resource: cls?.resource_name ? { name: cls.resource_name, max: row?.resources ?? null } : null,
     resources: resourceLines(character, cls, modifiers, pb),
     extras: (cls?.progression_columns ?? []).map((c) => ({ label: c.label, value: row?.extras[c.key] ?? "" })).filter((e) => e.value),
     weaponTrainings: (cls?.weapon_trainings ?? []).map((t) => DND_WEAPON_TRAININGS.find((w) => w.value === t)?.label ?? t),
     armorTrainings: (cls?.armor_training ?? []).map((t) => DND_ARMOR_TRAININGS.find((a) => a.value === t)?.label ?? t),
+    otherProficiencies: extra.other,
     languages: [COMMON_LANGUAGE, ...character.languages.filter((l) => l !== COMMON_LANGUAGE)],
-    inventory: items,
-    goldCp,
+    inventory,
+    goldCp: characterPurse(character, ctx),
     features: grantedFeatures(ctx, level, character.feature_choices),
     canLevelUp: level < DND_MAX_CHARACTER_LEVEL && character.xp >= DND_XP_THRESHOLDS[level],
     nextLevelXp: level < DND_MAX_CHARACTER_LEVEL ? DND_XP_THRESHOLDS[level] : null,
@@ -705,8 +1102,6 @@ export interface DndCharacterDraft {
   spell_ids: string[];
   hp_current: number | null;
   hp_temp: number;
-  /** Saisie libre ; vide = CA calculée. */
-  armor_class_override: string;
   description: string;
   backstory: string;
 }
@@ -743,7 +1138,6 @@ export function createEmptyCharacterDraft(userId: string | null = null): DndChar
     spell_ids: [],
     hp_current: null,
     hp_temp: 0,
-    armor_class_override: "",
     description: "",
     backstory: "",
   };
@@ -781,7 +1175,6 @@ export function characterToDraft(character: DndCharacter): DndCharacterDraft {
     spell_ids: character.spell_ids,
     hp_current: character.hp_current,
     hp_temp: character.hp_temp,
-    armor_class_override: character.armor_class_override === null ? "" : String(character.armor_class_override),
     description: character.description ?? "",
     backstory: character.backstory ?? "",
   };
@@ -800,7 +1193,6 @@ function parseOptionalInt(raw: string, min: number, max: number): number | null 
 
 /** Le brouillon, vu comme une fiche (pour calculer les valeurs dérivées pendant la saisie). */
 export function draftAsCharacter(draft: DndCharacterDraft, cls: Pick<DndClass, "hit_die"> | null = null): DndCharacter {
-  const override = parseOptionalInt(draft.armor_class_override, 0, 40);
   return {
     id: draft.id ?? "",
     campaign_id: "",
@@ -830,10 +1222,13 @@ export function draftAsCharacter(draft: DndCharacterDraft, cls: Pick<DndClass, "
     spell_ids: draft.spell_ids,
     hp_current: draft.hp_current,
     hp_temp: draft.hp_temp,
-    armor_class_override: override === null || Number.isNaN(override) ? null : override,
     // Suivis sur la fiche, hors du wizard : jamais enregistrés depuis le brouillon.
+    inventory: null,
+    purse_cp: null,
     resources: [],
     class_resource_used: 0,
+    bonuses: [],
+    extra_proficiencies: emptyExtraProficiencies(),
     description: draft.description.trim() || null,
     backstory: draft.backstory.trim() || null,
     updated_at: "",
@@ -872,7 +1267,6 @@ export function characterDraftToPayload(draft: DndCharacterDraft, ctx: Pick<DndC
     level_choices: c.level_choices,
     cantrip_ids: c.cantrip_ids,
     spell_ids: c.spell_ids,
-    armor_class_override: c.armor_class_override,
     description: c.description,
     backstory: c.backstory,
   };
@@ -968,7 +1362,6 @@ export function validateCharacterCapacities(draft: DndCharacterDraft, ctx: DndCh
 export function validateCharacterDetails(draft: DndCharacterDraft): string | null {
   if (!draft.name.trim()) return "Le nom du personnage est obligatoire.";
   if (Number.isNaN(parseOptionalInt(draft.xp, 0, 10_000_000))) return "Les PX doivent être un entier positif.";
-  if (Number.isNaN(parseOptionalInt(draft.armor_class_override, 0, 40))) return "La CA fixée doit être un entier entre 0 et 40 (ou vide pour la calculer).";
   return null;
 }
 
@@ -1175,4 +1568,113 @@ export function shortRestPatch(character: Pick<DndCharacter, "resources" | "clas
 /** Repos long : PV au maximum, PV temporaires perdus, toutes les ressources reviennent. */
 export function longRestPatch(character: Pick<DndCharacter, "resources">) {
   return { hp_current: null, hp_temp: 0, resources: character.resources.map((r) => ({ ...r, used: 0 })), class_resource_used: 0 };
+}
+
+// ── Modification directe depuis la fiche ───────────────────────────────
+
+/** Textes modifiables en mode édition (les valeurs chiffrées se modifient dans leur bulle). */
+export interface DndSheetEditForm {
+  name: string;
+  alignment: DndPcAlignment | null;
+  xp: string;
+  description: string;
+  backstory: string;
+  /** Langues en plus du commun, séparées par des virgules. */
+  languages: string;
+  /** Autres maîtrises (outils, armes…), séparées par des virgules. */
+  other_proficiencies: string;
+}
+
+export function sheetEditForm(character: DndCharacter): DndSheetEditForm {
+  return {
+    name: character.name,
+    alignment: character.alignment,
+    xp: String(character.xp),
+    description: character.description ?? "",
+    backstory: character.backstory ?? "",
+    languages: character.languages.filter((l) => l !== COMMON_LANGUAGE).join(", "),
+    other_proficiencies: character.extra_proficiencies.other.join(", "),
+  };
+}
+
+/** Valide le formulaire et renvoie les champs à enregistrer (les maîtrises en cours sont conservées). */
+export function sheetEditPatch(
+  character: DndCharacter,
+  form: DndSheetEditForm,
+): { error: string } | { patch: Pick<DndCharacter, "name" | "alignment" | "xp" | "description" | "backstory" | "languages" | "extra_proficiencies"> } {
+  if (!form.name.trim()) return { error: "Le nom est obligatoire." };
+  const xp = Number(form.xp.trim());
+  if (!form.xp.trim() || !Number.isInteger(xp) || xp < 0) return { error: "Les PX doivent être un entier positif." };
+  return {
+    patch: {
+      name: form.name.trim(),
+      alignment: form.alignment,
+      xp,
+      description: form.description.trim() || null,
+      backstory: form.backstory.trim() || null,
+      languages: splitList(form.languages).filter((l) => l !== COMMON_LANGUAGE),
+      extra_proficiencies: { ...character.extra_proficiencies, other: splitList(form.other_proficiencies) },
+    },
+  };
+}
+
+/** Valeur de base d'une caractéristique saisie sur la fiche : passe la répartition en saisie libre. */
+export function baseAbilityPatch(
+  character: Pick<DndCharacter, "base_abilities">,
+  ability: DndAbility,
+  value: string,
+): { error: string } | { patch: Pick<DndCharacter, "base_abilities" | "ability_method"> } {
+  const n = Number(value.trim());
+  if (!value.trim() || !Number.isInteger(n) || n < FREE_ABILITY_MIN || n > FREE_ABILITY_MAX) {
+    return { error: `${DND_ABILITY_LABELS[ability]} : valeur entre ${FREE_ABILITY_MIN} et ${FREE_ABILITY_MAX}.` };
+  }
+  return { patch: { base_abilities: { ...character.base_abilities, [ability]: n }, ability_method: "libre" } };
+}
+
+/** Une valeur de la fiche qui s'ouvre en bulle. */
+export type DndStatKey =
+  | { kind: "ability"; ability: DndAbility }
+  | { kind: "skill"; skill: DndSkill }
+  | { kind: "ac" | "initiative" | "speed" | "passive_perception" | "hp" | "spell_dc" | "spell_attack" };
+
+/** Bonus libres proposés dans la bulle (un champ numérique chacun). */
+export function statFreeBonusTargets(key: DndStatKey): { value: string; label: string }[] {
+  switch (key.kind) {
+    case "ability":
+      return [
+        { value: key.ability, label: "Bonus libre à la valeur" },
+        { value: `save:${key.ability}`, label: "Bonus libre au jet de sauvegarde" },
+      ];
+    case "skill":
+      return [{ value: `skill:${key.skill}`, label: "Bonus libre" }];
+    case "hp":
+      return [{ value: "hp_max", label: "Bonus libre aux PV max" }];
+    default:
+      return [{ value: key.kind, label: "Bonus libre" }];
+  }
+}
+
+/** Ce qu'un objet de l'inventaire peut modifier depuis la bulle. */
+export function statBonusTargets(key: DndStatKey): { value: string; label: string }[] {
+  switch (key.kind) {
+    case "ability":
+      return [
+        { value: key.ability, label: "Bonus à la valeur" },
+        { value: `min:${key.ability}`, label: "Valeur fixée (minimum)" },
+        { value: `save:${key.ability}`, label: "Bonus au jet de sauvegarde" },
+        { value: "save:all", label: "Bonus à tous les jets de sauvegarde" },
+      ];
+    case "skill":
+      return [
+        { value: `skill:${key.skill}`, label: "Bonus à la compétence" },
+        { value: "skill:all", label: "Bonus à toutes les compétences" },
+      ];
+    case "hp":
+      return [
+        { value: "hp_max", label: "Bonus aux PV max" },
+        { value: "hp_per_level", label: "Bonus aux PV max par niveau" },
+      ];
+    default:
+      return [{ value: key.kind, label: bonusTargetLabel(key.kind) }];
+  }
 }

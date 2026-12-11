@@ -37,6 +37,27 @@ import {
   validateCharacterClass,
   validateCharacterOrigins,
   validateLevelUpBonuses,
+  activeBonuses,
+  addInventoryItem,
+  addItemBonus,
+  adjustPurse,
+  characterInventory,
+  characterPurse,
+  freeBonusValue,
+  parseInventory,
+  removeInventoryItem,
+  setFreeBonus,
+  statFreeBonusTargets,
+  toggleEquipped,
+  baseAbilityPatch,
+  setSkillProficiency,
+  statBonusTargets,
+  minimumBonus,
+  parseBonuses,
+  parseExtraProficiencies,
+  sheetEditForm,
+  sheetEditPatch,
+  sumBonuses,
   type DndCharacter,
   type DndCharacterDraft,
   type DndCharacterValidationContext,
@@ -244,16 +265,16 @@ describe("fiche calculée", () => {
     const sheet = deriveCharacter(character({ level: 3, subclass_id: evocateur.id, level_choices: [] }), { ...ctx, subclass: evocateur });
     expect(sheet.abilities).toMatchObject({ INT: 17, CON: 14 });
     expect(sheet.proficiencyBonus).toBe(2);
-    expect(sheet.saves.INT).toEqual({ bonus: 5, proficient: true });
-    expect(sheet.saves.FOR).toEqual({ bonus: -1, proficient: false });
+    expect(sheet.saves.INT).toEqual({ bonus: 5, proficient: true, fromClass: true, sources: [] });
+    expect(sheet.saves.FOR).toEqual({ bonus: -1, proficient: false, fromClass: false, sources: [] });
     // Arcanes vient de l'historique, Investigation de la classe ; Perception non maîtrisée.
-    expect(sheet.skills.find((s) => s.skill === "arcanes")).toMatchObject({ bonus: 5, proficient: true, fromBackground: true });
-    expect(sheet.skills.find((s) => s.skill === "investigation")).toMatchObject({ bonus: 5, proficient: true, fromBackground: false });
-    expect(sheet.passivePerception).toBe(11);
+    expect(sheet.skills.find((s) => s.skill === "arcanes")).toMatchObject({ bonus: 5, proficient: true, source: "historique", expertise: false });
+    expect(sheet.skills.find((s) => s.skill === "investigation")).toMatchObject({ bonus: 5, proficient: true, source: "classe" });
+    expect(sheet.passivePerception).toEqual({ value: 11, sources: [] });
     // d6 : 6 au niveau 1 + 4 (moyenne) × 2, + 3 × CON (+2).
     expect(sheet.hpMax).toBe(6 + 4 + 4 + 6);
     expect(sheet.hitDice).toEqual({ count: 3, die: "d6" });
-    expect(sheet.initiative).toBe(2);
+    expect(sheet.initiative).toEqual({ value: 2, sources: [] });
     expect(sheet.speedM).toBe(9);
     expect(sheet.spellcasting).toMatchObject({ ability: "INT", saveDc: 13, attackBonus: 5, cantrips: 3, prepared: 4, maxSpellLevel: 2 });
     expect(sheet.languages).toEqual(["Commun", "Elfique", "Draconique"]);
@@ -268,13 +289,14 @@ describe("fiche calculée", () => {
     expect(withGold.goldCp).toBe(5500 + 5000);
   });
 
-  it("calcule la CA avec la meilleure armure et le bouclier", () => {
-    const line = (e: DndEquipment) => ({ name: e.name, quantity: 1, equipment: e });
-    expect(computeArmorClass([], 2, null)).toMatchObject({ value: 12, overridden: false });
-    expect(computeArmorClass([line(cuir), line(bouclier)], 3, null)).toMatchObject({ value: 16, detail: "Armure de cuir + Bouclier" });
-    // Intermédiaire : Dex plafonnée à +2 ; elle bat le cuir (11 + 4).
-    expect(computeArmorClass([line(cuir), line(demiPlate)], 4, null)).toMatchObject({ value: 17, detail: "Demi-plate" });
-    expect(computeArmorClass([line(cuir)], 3, 18)).toEqual({ value: 18, detail: "Valeur fixée manuellement", overridden: true });
+  it("calcule la CA avec l'armure et le bouclier équipés", () => {
+    const line = (e: DndEquipment, equipped = true) => ({ equipped, equipment: e });
+    expect(computeArmorClass([], 2)).toEqual({ value: 12, detail: "Sans armure (10 + Dex)" });
+    expect(computeArmorClass([line(cuir), line(bouclier)], 3)).toEqual({ value: 16, detail: "Armure de cuir + Bouclier" });
+    // Intermédiaire : Dex plafonnée à +2.
+    expect(computeArmorClass([line(demiPlate)], 4)).toMatchObject({ value: 17, detail: "Demi-plate" });
+    // Une armure dans le sac ne compte pas.
+    expect(computeArmorClass([line(demiPlate, false), line(bouclier)], 1)).toMatchObject({ value: 13, detail: "Sans armure (10 + Dex) + Bouclier" });
   });
 
   it("propose de monter de niveau quand les PX sont atteints", () => {
@@ -467,7 +489,6 @@ describe("lecture depuis la base", () => {
       spell_ids: ["s1"],
       hp_current: null,
       hp_temp: null,
-      armor_class_override: null,
       description: null,
       backstory: null,
       updated_at: "",
@@ -487,5 +508,181 @@ describe("lecture depuis la base", () => {
       cantrip_ids: [],
       spell_ids: ["s1"],
     });
+  });
+});
+
+describe("inventaire et bourse", () => {
+  it("part de l'équipement de départ, équipe la meilleure armure et le bouclier", () => {
+    const pj = character();
+    const withArmor = { ...ctx, cls: { ...magicien, starting_equipment: [{ items: [{ equipment_id: cuir.id, quantity: 1 }, { equipment_id: demiPlate.id, quantity: 1 }, { equipment_id: bouclier.id, quantity: 1 }], gold_cp: 0 }] } };
+    const lines = characterInventory(pj, withArmor);
+    expect(lines.filter((l) => l.equipped).map((l) => l.name)).toEqual(["Demi-plate", "Bouclier"]);
+    // Dex 14 (+2) : 15 + 2 + 2.
+    expect(deriveCharacter(pj, withArmor).armorClass).toMatchObject({ value: 19, detail: "Demi-plate + Bouclier" });
+    expect(characterPurse({ ...pj, purse_cp: 1234 }, ctx)).toBe(1234);
+  });
+
+  it("lit l'inventaire enregistré", () => {
+    expect(parseInventory([{ id: "i1", equipment_id: "eq-cuir", name: " Armure ", quantity: 2, equipped: true }, { name: "" }, "x"])).toEqual([
+      { id: "i1", equipment_id: "eq-cuir", name: "Armure", quantity: 2, equipped: true, notes: "" },
+    ]);
+  });
+
+  it("ajoute un objet (en cumulant la quantité d'un objet identique), équipe une armure à la place de l'autre", () => {
+    let items = [] as ReturnType<typeof parseInventory>;
+    let n = 0;
+    const id = () => `n${++n}`;
+    const add = (input: Parameters<typeof addInventoryItem>[1]) => {
+      const r = addInventoryItem(items, input, id);
+      if ("error" in r) throw new Error(r.error);
+      items = r.items;
+    };
+    add({ equipment: cuir, name: "", quantity: "1" });
+    add({ equipment: demiPlate, name: "", quantity: "1" });
+    add({ equipment: null, name: "Ceinture de force", quantity: "1" });
+    add({ equipment: cuir, name: "", quantity: "2" });
+    expect(items.map((i) => [i.name, i.quantity])).toEqual([["Armure de cuir", 3], ["Demi-plate", 1], ["Ceinture de force", 1]]);
+    expect(addInventoryItem(items, { equipment: null, name: " ", quantity: "1" }, id)).toEqual({ error: expect.stringMatching(/nom/) });
+    expect(addInventoryItem(items, { equipment: cuir, name: "", quantity: "0" }, id)).toEqual({ error: expect.stringMatching(/quantité/) });
+
+    const lines = () => items.map((i) => ({ ...i, equipment: [cuir, demiPlate].find((e) => e.id === i.equipment_id) ?? null }));
+    items = toggleEquipped(lines(), "n1");
+    items = toggleEquipped(lines(), "n2");
+    expect(items.filter((i) => i.equipped).map((i) => i.id)).toEqual(["n2"]);
+  });
+
+  it("retire un objet avec ses bonus, et gère la bourse", () => {
+    const pj = character({ bonuses: [{ id: "b", target: "FOR", value: 2, item_id: "i1" }, { id: "c", target: "FOR", value: 1, item_id: null }] });
+    const lines = [{ id: "i1", equipment_id: null, name: "Ceinture", quantity: 1, equipped: true, notes: "", equipment: null }];
+    expect(removeInventoryItem(pj, lines, "i1")).toEqual({ inventory: [], bonuses: [{ id: "c", target: "FOR", value: 1, item_id: null }] });
+    expect(adjustPurse(500, "2", "po", 1)).toEqual({ purse_cp: 700 });
+    expect(adjustPurse(500, "6", "po", -1)).toEqual({ error: expect.stringMatching(/assez/) });
+    expect(adjustPurse(500, "abc", "po", 1)).toEqual({ error: expect.stringMatching(/montant/) });
+  });
+});
+
+describe("bonus et maîtrises ajoutés", () => {
+  const belt = { id: "i1", equipment_id: null, name: "Ceinture", quantity: 1, equipped: true, notes: "" };
+
+  it("lit les bonus et maîtrises enregistrés en ignorant les valeurs invalides", () => {
+    const ok = { id: "b1", target: "FOR", value: 2, item_id: null };
+    expect(parseBonuses([ok, { id: "x", target: "inconnu", value: 1 }, { target: "ac", value: 1.5 }, { target: "min:FOR", value: 19 }, "?"])).toEqual([ok]);
+    expect(parseExtraProficiencies({ skills: ["perception", "inconnue"], expertise: ["perception"], saves: ["SAG", "XYZ"], other: [" Outils de voleur ", ""] })).toEqual({
+      skills: ["perception"],
+      expertise: ["perception"],
+      saves: ["SAG"],
+      other: ["Outils de voleur"],
+    });
+    expect(parseExtraProficiencies(null)).toEqual({ skills: [], expertise: [], saves: [], other: [] });
+  });
+
+  it("ne compte les bonus d'un objet que s'il est équipé, et nomme leur origine", () => {
+    const bonuses = [
+      { id: "a", target: "FOR", value: 2, item_id: "i1" },
+      { id: "b", target: "FOR", value: 1, item_id: null },
+      { id: "c", target: "min:FOR", value: 19, item_id: "i1" },
+      { id: "d", target: "FOR", value: 5, item_id: "absent" },
+    ];
+    const active = activeBonuses(bonuses, [belt]);
+    expect(sumBonuses(active, "FOR")).toEqual({ value: 3, sources: ["Ceinture (+2)", "Bonus libre (+1)"] });
+    expect(minimumBonus(active, "FOR")).toEqual({ value: 19, sources: ["Ceinture (19)"] });
+    expect(sumBonuses(activeBonuses(bonuses, [{ ...belt, equipped: false }]), "FOR")).toEqual({ value: 1, sources: ["Bonus libre (+1)"] });
+  });
+
+  it("fixe un bonus libre (un par valeur) et ajoute un bonus d'objet", () => {
+    const id = () => "nouveau";
+    const first = setFreeBonus([], "ac", "+2", id);
+    expect(first).toEqual({ bonuses: [{ id: "nouveau", target: "ac", value: 2, item_id: null }] });
+    if ("error" in first) throw new Error();
+    expect(setFreeBonus(first.bonuses, "ac", "3", id)).toEqual({ bonuses: [{ id: "nouveau", target: "ac", value: 3, item_id: null }] });
+    expect(setFreeBonus(first.bonuses, "ac", "", id)).toEqual({ bonuses: [] });
+    expect(setFreeBonus([], "ac", "x", id)).toEqual({ error: expect.stringMatching(/entier/) });
+    expect(freeBonusValue(first.bonuses, "ac")).toBe(2);
+
+    expect(addItemBonus([], { item_id: "i1", target: "ac", value: "1" }, id)).toEqual({ bonuses: [{ id: "nouveau", target: "ac", value: 1, item_id: "i1" }] });
+    expect(addItemBonus([], { item_id: "", target: "ac", value: "1" }, id)).toEqual({ error: expect.stringMatching(/objet/) });
+    expect(addItemBonus([], { item_id: "i1", target: "FOR", value: "0" }, id)).toEqual({ error: expect.stringMatching(/0/) });
+    expect(addItemBonus([], { item_id: "i1", target: "min:FOR", value: "35" }, id)).toEqual({ error: expect.stringMatching(/entre/) });
+  });
+
+  it("applique les bonus au-delà de 20, et répercute modificateurs, sauvegardes, compétences et CA", () => {
+    const pj = character({
+      base_abilities: { FOR: 8, DEX: 14, CON: 13, INT: 18, SAG: 12, CHA: 10 },
+      inventory: [belt],
+      bonuses: [
+        { id: "a", target: "INT", value: 2, item_id: null },
+        { id: "b", target: "min:FOR", value: 19, item_id: "i1" },
+        { id: "c", target: "save:all", value: 1, item_id: "i1" },
+        { id: "d", target: "skill:discretion", value: 2, item_id: null },
+        { id: "e", target: "ac", value: 1, item_id: "i1" },
+        { id: "f", target: "speed", value: 3, item_id: null },
+        { id: "g", target: "initiative", value: 5, item_id: null },
+        { id: "h", target: "hp_per_level", value: 2, item_id: null },
+      ],
+    });
+    const sheet = deriveCharacter(pj, ctx);
+    // 18 + 2 (historique) = 20, + 2 (bonus libre) = 22.
+    expect(sheet.abilities.INT).toBe(22);
+    expect(sheet.abilitySources.INT).toEqual(["Bonus libre (+2)"]);
+    expect(sheet.abilities.FOR).toBe(19);
+    expect(sheet.saves.INT).toMatchObject({ bonus: 6 + 2 + 1, sources: ["Ceinture (+1)"] });
+    expect(sheet.skills.find((s) => s.skill === "discretion")).toMatchObject({ bonus: 2 + 2, bonusSources: ["Bonus libre (+2)"] });
+    // Inventaire enregistré sans armure : 10 + Dex, + 1 de la ceinture équipée.
+    expect(sheet.armorClass).toMatchObject({ value: 10 + 2 + 1, sources: ["Ceinture (+1)"] });
+    expect(sheet.speedM).toBe(12);
+    expect(sheet.initiative).toEqual({ value: 7, sources: ["Bonus libre (+5)"] });
+    expect(sheet.hpMax).toBe(6 + 2 + 2);
+  });
+
+  it("ajoute maîtrises de sauvegarde et de compétence, et double la maîtrise avec l'expertise", () => {
+    const pj = character({ extra_proficiencies: { skills: ["perception"], expertise: ["perception", "arcanes"], saves: ["DEX"], other: ["Outils de voleur"] } });
+    const sheet = deriveCharacter(pj, ctx);
+    expect(sheet.saves.DEX).toMatchObject({ bonus: 2 + 2, proficient: true, fromClass: false });
+    expect(sheet.skills.find((s) => s.skill === "perception")).toMatchObject({ bonus: 1 + 4, source: "ajout", expertise: true });
+    expect(sheet.skills.find((s) => s.skill === "arcanes")).toMatchObject({ bonus: 3 + 4, source: "historique", expertise: true });
+    expect(sheet.passivePerception.value).toBe(15);
+    expect(sheet.otherProficiencies).toEqual(["Outils de voleur"]);
+  });
+
+  it("fixe le niveau de maîtrise d'une compétence sans doubler celles de la classe ou de l'historique", () => {
+    const empty = { skills: [], expertise: [], saves: [], other: [] };
+    const one = setSkillProficiency(empty, "perception", "maitrise", false);
+    expect(one).toMatchObject({ skills: ["perception"], expertise: [] });
+    const two = setSkillProficiency(one, "perception", "expertise", false);
+    expect(two).toMatchObject({ skills: ["perception"], expertise: ["perception"] });
+    expect(setSkillProficiency(two, "perception", "aucune", false)).toMatchObject({ skills: [], expertise: [] });
+    const expert = setSkillProficiency(empty, "arcanes", "expertise", true);
+    expect(expert).toMatchObject({ skills: [], expertise: ["arcanes"] });
+    expect(setSkillProficiency(expert, "arcanes", "maitrise", true)).toMatchObject({ skills: [], expertise: [] });
+  });
+});
+
+describe("modification directe de la fiche", () => {
+  it("enregistre les textes en gardant les maîtrises ajoutées", () => {
+    const pj = character({ extra_proficiencies: { skills: ["perception"], expertise: [], saves: ["DEX"], other: [] } });
+    const form = { ...sheetEditForm(pj), name: " Aelar le Sage ", xp: "900", languages: "Commun, Elfique, Nain", other_proficiencies: "Outils de voleur, Luth" };
+    expect(sheetEditPatch(pj, form)).toEqual({
+      patch: {
+        name: "Aelar le Sage",
+        alignment: null,
+        xp: 900,
+        description: null,
+        backstory: null,
+        languages: ["Elfique", "Nain"],
+        extra_proficiencies: { skills: ["perception"], expertise: [], saves: ["DEX"], other: ["Outils de voleur", "Luth"] },
+      },
+    });
+    expect(sheetEditPatch(pj, { ...sheetEditForm(pj), name: " " })).toEqual({ error: expect.stringMatching(/nom/) });
+    expect(sheetEditPatch(pj, { ...sheetEditForm(pj), xp: "-3" })).toEqual({ error: expect.stringMatching(/PX/) });
+  });
+
+  it("modifie une valeur de base (saisie libre) et propose les bonus de chaque valeur", () => {
+    const pj = character();
+    expect(baseAbilityPatch(pj, "FOR", "10")).toEqual({ patch: { base_abilities: { ...pj.base_abilities, FOR: 10 }, ability_method: "libre" } });
+    expect(baseAbilityPatch(pj, "FOR", "31")).toEqual({ error: expect.stringMatching(/entre/) });
+    expect(statFreeBonusTargets({ kind: "ability", ability: "FOR" }).map((t) => t.value)).toEqual(["FOR", "save:FOR"]);
+    expect(statBonusTargets({ kind: "ability", ability: "FOR" }).map((t) => t.value)).toEqual(["FOR", "min:FOR", "save:FOR", "save:all"]);
+    expect(statBonusTargets({ kind: "skill", skill: "discretion" }).map((t) => t.value)).toEqual(["skill:discretion", "skill:all"]);
+    expect(statBonusTargets({ kind: "ac" })).toEqual([{ value: "ac", label: "Classe d'armure" }]);
   });
 });
