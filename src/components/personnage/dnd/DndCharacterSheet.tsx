@@ -13,7 +13,14 @@ import {
   Maximize2,
   Minimize2,
   Moon,
+  Link2,
   Pencil,
+  Scale,
+  ScrollText,
+  Skull,
+  Smile,
+  Star,
+  UserRound,
   Shield,
   Sparkles,
   Trash2,
@@ -32,7 +39,7 @@ import { ManageSpellsModal, ResourcesPanel } from "@/components/personnage/dnd/D
 import { DndInventoryTab } from "@/components/personnage/dnd/DndInventoryTab";
 import { CommitInput, StatBonuses, StatPopover } from "@/components/personnage/dnd/DndStatPopover";
 import { useUpdateDndCharacterTracking, type DndCharacterSheetPatch } from "@/hooks/systems/dnd5e/personnage/useDndCharacters";
-import { DND_ABILITIES } from "@/types/dnd/backgrounds";
+import { DND_ABILITIES, formatBackgroundEquipment, skillLabel } from "@/types/dnd/backgrounds";
 import type {
   DndCharacter,
   DndCharacterContext,
@@ -46,6 +53,7 @@ import type {
 } from "@/types/dnd/characters";
 import {
   DND_PC_ALIGNMENTS,
+  DND_PERSONALITY_FIELDS,
   FEATURE_SOURCE_LABELS,
   baseAbilityPatch,
   classSpellList,
@@ -53,7 +61,6 @@ import {
   finalAbilities,
   formatCharacterSubtitle,
   longRestPatch,
-  pcAlignmentLabel,
   setSkillProficiency,
   sheetEditForm,
   sheetEditPatch,
@@ -111,6 +118,7 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
   const editing = form !== null;
   const sheet = deriveCharacter(character, ctx);
   const { cls, background } = ctx;
+  const alignment = DND_PC_ALIGNMENTS.find((a) => a.value === character.alignment) ?? null;
   const tracking = useUpdateDndCharacterTracking();
   const patch = (p: DndCharacterSheetPatch) => tracking.mutate({ id: character.id, patch: p }, { onError: (err) => alert("Erreur : " + err.message) });
   const [managingSpells, setManagingSpells] = useState(false);
@@ -132,8 +140,6 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
       .map((c) => ({ label: `Niveau ${c.level}`, feat: featsById.get(c.feat_id as string) ?? null, name: featsById.get(c.feat_id as string)?.name ?? "Don introuvable" })),
   ];
   const meta = [
-    background && `Historique ${background.name}`,
-    pcAlignmentLabel(character.alignment),
     playerName ? `Joueur : ${playerName}` : "Sans joueur",
     `${character.xp.toLocaleString("fr-FR")} PX${sheet.nextLevelXp !== null ? ` / ${sheet.nextLevelXp.toLocaleString("fr-FR")}` : ""}`,
   ].filter(Boolean);
@@ -333,16 +339,6 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
               />
               <p className="text-[12px] italic text-[#E3CCCD]/70">{formatCharacterSubtitle(ctx, character.level)}</p>
               <div className="flex flex-wrap items-end gap-4">
-                <div className="w-48">
-                  <AppSelect
-                    value={form.alignment ?? ""}
-                    onValueChange={(v) => set("alignment", (v || null) as DndPcAlignment | null)}
-                    autoFocus={focusField === "alignment"}
-                    aria-label="Alignement"
-                    className="text-[12px]!"
-                    options={[{ value: "", label: "Sans alignement", muted: true }, ...DND_PC_ALIGNMENTS.map((a) => ({ value: a.value, label: a.label }))]}
-                  />
-                </div>
                 <label className="flex items-end gap-1.5 text-[11px] text-white/55">
                   <input
                     type="text"
@@ -369,7 +365,7 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
               })()}
               <p className="text-[12px] italic text-[#E3CCCD]/70 mt-0.5">{formatCharacterSubtitle(ctx, character.level)}</p>
               {(() => {
-                const t = editableText("alignment", "l'alignement et les PX");
+                const t = editableText("xp", "les PX");
                 return (
                   <p onClick={t.onClick} title={t.title} className={`text-[11px] text-white/40 mt-0.5 ${t.cursor}`}>
                     {meta.join(" · ")}
@@ -683,10 +679,7 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
           </div>
         </div>
 
-        {/* RESSOURCES */}
-        {(canEdit || sheet.resources.length > 0) && (
-          <ResourcesPanel character={character} cls={cls} lines={sheet.resources} canEdit={canEdit} onPatch={patch} isPending={tracking.isPending} />
-        )}
+
           </>
         )}
 
@@ -734,7 +727,11 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
 
         {tab === "capacites" && (
           <>
-            {sheet.features.length === 0 && characterFeats.length === 0 && <p className="text-[12px] text-white/40 italic px-1">Aucune capacité ni don.</p>}
+            {/* RESSOURCES */}
+            {(canEdit || sheet.resources.length > 0) && (
+              <ResourcesPanel character={character} cls={cls} lines={sheet.resources} canEdit={canEdit} onPatch={patch} isPending={tracking.isPending} />
+            )}
+            {sheet.features.length === 0 && characterFeats.length === 0 && sheet.resources.length === 0 && !canEdit && <p className="text-[12px] text-white/40 italic px-1">Aucune capacité ni don.</p>}
         {/* APTITUDES */}
         {(["espece", "classe", "sous-classe"] as DndFeatureSource[]).map((source) => {
           const features = sheet.features.filter((g) => g.source === source);
@@ -803,27 +800,110 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
         )}
 
         {/* HISTOIRE */}
-        {tab === "histoire" &&
-          (form ? (
-            <div className="bg-[#1E1941]/40 border border-[#E3CCCD]/20 rounded-2xl p-4 space-y-1.5">
-              <textarea
-                value={form.backstory}
-                onChange={(e) => set("backstory", e.target.value)}
-                autoFocus
-                placeholder="Histoire du personnage…"
-                aria-label="Histoire"
-                className={`${textArea} min-h-72`}
-              />
+        {tab === "histoire" && (
+          <>
+            <div className="flex flex-col gap-3">
+              {/* HISTORIQUE */}
+              <Panel title={background ? `Historique · ${background.name}` : "Historique"} icon={ScrollText}>
+                {background ? (
+                  <div className="space-y-2 text-[13px] text-white/85">
+                    {background.description && <p className="whitespace-pre-wrap leading-relaxed text-white/75">{background.description}</p>}
+                    <StatRow
+                      label="Caractéristiques"
+                      value={background.ability_scores
+                        .map((a) => {
+                          const bonus = character.background_bonuses[a];
+                          return `${DND_ABILITY_LABELS[a]}${bonus ? ` (+${bonus})` : ""}`;
+                        })
+                        .join(", ")}
+                    />
+                    <StatRow label="Don d'origine" value={background.feat?.name} />
+                    <StatRow label="Compétences" value={background.skill_proficiencies.map(skillLabel).join(", ")} />
+                    <StatRow label="Outils" value={background.tool_proficiency} />
+                    <StatRow label="Équipement" value={formatBackgroundEquipment(background.equipment)} />
+                  </div>
+                ) : (
+                  <p className="text-[12px] text-white/40 italic">Aucun historique choisi (assistant de création).</p>
+                )}
+              </Panel>
+
+              {/* ALIGNEMENT */}
+              <Panel title={alignment ? `Alignement · ${alignment.label}` : "Alignement"} icon={Scale}>
+                {form ? (
+                  <div className="space-y-2">
+                    <AppSelect
+                      variant="box"
+                      value={form.alignment ?? ""}
+                      onValueChange={(v) => set("alignment", (v || null) as DndPcAlignment | null)}
+                      autoFocus={focusField === "alignment"}
+                      aria-label="Alignement"
+                      options={[{ value: "", label: "Sans alignement", muted: true }, ...DND_PC_ALIGNMENTS.map((a) => ({ value: a.value, label: a.label }))]}
+                    />
+                    <p className="text-[13px] text-white/75 leading-relaxed">{DND_PC_ALIGNMENTS.find((a) => a.value === form.alignment)?.description ?? "—"}</p>
+                  </div>
+                ) : (
+                  <div
+                    onClick={canEdit ? () => startEdit("alignment") : undefined}
+                    title={canEdit ? "Cliquer pour modifier l'alignement" : undefined}
+                    className={`rounded-lg ${canEdit ? "cursor-text hover:bg-white/5 transition-colors" : ""}`}
+                  >
+                    {alignment ? (
+                      <p className={`text-[13px] leading-relaxed ${alignment.evil ? "text-red-200/85" : "text-white/80"}`}>{alignment.description}</p>
+                    ) : (
+                      <p className="text-[12px] text-white/40 italic">Aucun alignement choisi.</p>
+                    )}
+                  </div>
+                )}
+              </Panel>
             </div>
-          ) : (
-            <div
-              onClick={canEdit ? () => startEdit("backstory") : undefined}
-              title={canEdit ? "Cliquer pour modifier l'histoire" : undefined}
-              className={`bg-[#1E1941]/40 border border-[#E3CCCD]/20 rounded-2xl p-5 text-[14px] font-light text-white/90 leading-relaxed whitespace-pre-wrap shadow-inner min-h-40 ${canEdit ? "cursor-text hover:border-[#E3CCCD]/40" : ""}`}
-            >
-              {character.backstory || <span className="italic text-white/40">Aucune histoire renseignée.</span>}
-            </div>
-          ))}
+
+            {/* PERSONNALITÉ */}
+            {DND_PERSONALITY_FIELDS.map((p) => (
+              <Panel key={p.key} title={p.label} icon={p.key === "appearance" ? UserRound : p.key === "flaws" ? Skull : p.key === "bonds" ? Link2 : p.key === "ideals" ? Star : Smile}>
+                {form ? (
+                  <textarea
+                    value={form[p.key]}
+                    onChange={(e) => set(p.key, e.target.value)}
+                    autoFocus={focusField === p.key}
+                    placeholder={p.placeholder}
+                    aria-label={p.label}
+                    className={`${textArea} min-h-20`}
+                  />
+                ) : (
+                  <div
+                    onClick={canEdit ? () => startEdit(p.key) : undefined}
+                    title={canEdit ? `Cliquer pour modifier : ${p.label.toLowerCase()}` : undefined}
+                    className={`text-[13px] font-light text-white/90 leading-relaxed whitespace-pre-wrap rounded-lg ${canEdit ? "cursor-text hover:bg-white/5 transition-colors" : ""}`}
+                  >
+                    {character[p.key] || <span className="italic text-white/40">Non renseigné.</span>}
+                  </div>
+                )}
+              </Panel>
+            ))}
+
+            {/* PASSÉ */}
+            <Panel title="Passé" icon={BookOpen}>
+              {form ? (
+                <textarea
+                  value={form.backstory}
+                  onChange={(e) => set("backstory", e.target.value)}
+                  autoFocus={focusField === "backstory"}
+                  placeholder="Histoire du personnage…"
+                  aria-label="Passé"
+                  className={`${textArea} min-h-72`}
+                />
+              ) : (
+                <div
+                  onClick={canEdit ? () => startEdit("backstory") : undefined}
+                  title={canEdit ? "Cliquer pour modifier le passé" : undefined}
+                  className={`text-[14px] font-light text-white/90 leading-relaxed whitespace-pre-wrap min-h-32 rounded-lg ${canEdit ? "cursor-text hover:bg-white/5 transition-colors" : ""}`}
+                >
+                  {character.backstory || <span className="italic text-white/40">Aucune histoire renseignée.</span>}
+                </div>
+              )}
+            </Panel>
+          </>
+        )}
 
         {managingSpells && sheet.spellcasting && (
           <ManageSpellsModal

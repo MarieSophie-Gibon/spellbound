@@ -660,7 +660,7 @@ describe("bonus et maîtrises ajoutés", () => {
 describe("modification directe de la fiche", () => {
   it("enregistre les textes en gardant les maîtrises ajoutées", () => {
     const pj = character({ extra_proficiencies: { skills: ["perception"], expertise: [], saves: ["DEX"], other: [] } });
-    const form = { ...sheetEditForm(pj), name: " Aelar le Sage ", xp: "900", languages: "Commun, Elfique, Nain", other_proficiencies: "Outils de voleur, Luth" };
+    const form = { ...sheetEditForm(pj), name: " Aelar le Sage ", xp: "900", languages: "Commun, Elfique, Nain", other_proficiencies: "Outils de voleur, Luth", ideals: " La connaissance ", flaws: "  " };
     expect(sheetEditPatch(pj, form)).toEqual({
       patch: {
         name: "Aelar le Sage",
@@ -668,6 +668,11 @@ describe("modification directe de la fiche", () => {
         xp: 900,
         description: null,
         backstory: null,
+        personality_traits: null,
+        ideals: "La connaissance",
+        bonds: null,
+        flaws: null,
+        appearance: null,
         languages: ["Elfique", "Nain"],
         extra_proficiencies: { skills: ["perception"], expertise: [], saves: ["DEX"], other: ["Outils de voleur", "Luth"] },
       },

@@ -1,4 +1,4 @@
--- PJ D&D : bonus (libres ou apportés par un objet), maîtrises supplémentaires, inventaire et bourse.
+-- PJ D&D : bonus (libres ou apportés par un objet), maîtrises supplémentaires, inventaire, bourse et personnalité.
 -- La CA n'est plus fixée à la main : elle vient de l'armure équipée et des bonus.
 alter table public.dnd_characters
   add column if not exists bonuses jsonb not null default '[]'::jsonb,
@@ -6,7 +6,13 @@ alter table public.dnd_characters
   -- null tant que l'inventaire n'a pas été modifié : la fiche affiche l'équipement de départ.
   add column if not exists inventory jsonb,
   -- null tant que la bourse n'a pas été modifiée : la fiche affiche l'or de départ.
-  add column if not exists purse_cp integer;
+  add column if not exists purse_cp integer,
+  -- Personnalité (onglet Histoire).
+  add column if not exists personality_traits text,
+  add column if not exists ideals text,
+  add column if not exists bonds text,
+  add column if not exists flaws text,
+  add column if not exists appearance text;
 
 alter table public.dnd_characters
   add constraint dnd_characters_bonuses_array check (jsonb_typeof(bonuses) = 'array'),
