@@ -31,11 +31,14 @@ const ABILITIES = Object.keys(DND_ABILITY_LABELS) as DndAbility[];
 
 interface DndSpellWizardProps {
   onClose: () => void;
-  onSuccess?: (spellId: string) => void;
+  /** Appelé avec l'id du sort enregistré et son niveau (0 = sort mineur). */
+  onSuccess?: (spellId: string, level: number) => void;
   campaignId?: string;
   classOptions: DndSpellClassRef[];
   /** Sort à modifier ; absent pour une création. */
   initialData?: DndSpell;
+  /** Classes cochées d'office pour un nouveau sort (ex. classe du PJ qui l'ajoute à son grimoire). */
+  defaultClassIds?: string[];
 }
 
 // --- Briques de formulaire (mêmes styles que les wizards COF) ---
@@ -94,11 +97,11 @@ const areaInput =
 
 // --- Wizard ---
 
-export function DndSpellWizard({ onClose, onSuccess, campaignId, classOptions, initialData }: DndSpellWizardProps) {
+export function DndSpellWizard({ onClose, onSuccess, campaignId, classOptions, initialData, defaultClassIds }: DndSpellWizardProps) {
   const isEditing = !!initialData;
   const saveSpell = useSaveDndSpell(campaignId);
   const [step, setStep] = useState(1);
-  const [draft, setDraft] = useState<DndSpellDraft>(() => (initialData ? spellToDraft(initialData) : createEmptySpellDraft()));
+  const [draft, setDraft] = useState<DndSpellDraft>(() => (initialData ? spellToDraft(initialData) : { ...createEmptySpellDraft(), class_ids: defaultClassIds ?? [] }));
 
   const update = <K extends keyof DndSpellDraft>(key: K, value: DndSpellDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const toggleComponent = (c: DndSpellComponent) =>
@@ -123,7 +126,7 @@ export function DndSpellWizard({ onClose, onSuccess, campaignId, classOptions, i
     if (error) return alert(error);
     try {
       const spellId = await saveSpell.mutateAsync(draft);
-      onSuccess?.(spellId);
+      onSuccess?.(spellId, draft.level);
       onClose();
     } catch (err) {
       alert("Erreur lors de la sauvegarde : " + (err instanceof Error ? err.message : String(err)));
