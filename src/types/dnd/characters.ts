@@ -145,15 +145,9 @@ export interface DndCharacter {
   /** Maîtrises ajoutées en plus de la classe et de l'historique. */
   extra_proficiencies: DndExtraProficiencies;
   description: string | null;
+  /** Passé et personnalité (case « Backstory & Personality » de la fiche 2024). */
   backstory: string | null;
-  /** Personnalité (fiche D&D) : texte libre, null si vide. */
-  personality_traits: string | null;
-  ideals: string | null;
-  bonds: string | null;
-  flaws: string | null;
-  /** Alliés et organisations. */
-  allies: string | null;
-  /** Description physique. */
+  /** Apparence (case « Appearance » de la fiche 2024). */
   appearance: string | null;
   updated_at: string;
 }
@@ -245,11 +239,6 @@ export interface DbCharacterRow {
   extra_proficiencies?: unknown;
   description: string | null;
   backstory: string | null;
-  personality_traits?: string | null;
-  ideals?: string | null;
-  bonds?: string | null;
-  flaws?: string | null;
-  allies?: string | null;
   appearance?: string | null;
   updated_at: string;
 }
@@ -293,11 +282,6 @@ export function rowToCharacter(row: DbCharacterRow): DndCharacter {
     extra_proficiencies: parseExtraProficiencies(row.extra_proficiencies),
     description: row.description,
     backstory: row.backstory,
-    personality_traits: row.personality_traits ?? null,
-    ideals: row.ideals ?? null,
-    bonds: row.bonds ?? null,
-    flaws: row.flaws ?? null,
-    allies: row.allies ?? null,
     appearance: row.appearance ?? null,
     updated_at: row.updated_at,
   };
@@ -1125,8 +1109,7 @@ export interface DndCharacterDraft {
   hp_temp: number;
   description: string;
   backstory: string;
-  /** Description physique, traits, idéaux, liens, défauts, alliés. */
-  personality: Record<DndPersonalityField, string>;
+  appearance: string;
 }
 
 const emptyScores = (): Record<DndAbility, number | null> => Object.fromEntries(DND_ABILITIES.map((a) => [a, null])) as Record<DndAbility, number | null>;
@@ -1163,7 +1146,7 @@ export function createEmptyCharacterDraft(userId: string | null = null): DndChar
     hp_temp: 0,
     description: "",
     backstory: "",
-    personality: emptyPersonality(),
+    appearance: "",
   };
 }
 
@@ -1201,7 +1184,7 @@ export function characterToDraft(character: DndCharacter): DndCharacterDraft {
     hp_temp: character.hp_temp,
     description: character.description ?? "",
     backstory: character.backstory ?? "",
-    personality: personalityFrom(character),
+    appearance: character.appearance ?? "",
   };
 }
 
@@ -1256,7 +1239,7 @@ export function draftAsCharacter(draft: DndCharacterDraft, cls: Pick<DndClass, "
     extra_proficiencies: emptyExtraProficiencies(),
     description: draft.description.trim() || null,
     backstory: draft.backstory.trim() || null,
-    ...personalityPayload(draft.personality),
+    appearance: draft.appearance.trim() || null,
     updated_at: "",
   };
 }
@@ -1295,11 +1278,6 @@ export function characterDraftToPayload(draft: DndCharacterDraft, ctx: Pick<DndC
     spell_ids: c.spell_ids,
     description: c.description,
     backstory: c.backstory,
-    personality_traits: c.personality_traits,
-    ideals: c.ideals,
-    bonds: c.bonds,
-    flaws: c.flaws,
-    allies: c.allies,
     appearance: c.appearance,
   };
 }
@@ -1604,31 +1582,13 @@ export function longRestPatch(character: Pick<DndCharacter, "resources">) {
 
 // ── Modification directe depuis la fiche ───────────────────────────────
 
+/** Libellés et aides des deux cases de texte de la fiche 2024. */
+export const DND_BACKSTORY_LABEL = "Passé et personnalité";
+export const DND_BACKSTORY_PLACEHOLDER = "Origines, événements marquants, traits de caractère, idéaux, liens, défauts…";
+export const DND_APPEARANCE_LABEL = "Apparence";
+export const DND_APPEARANCE_PLACEHOLDER = "Taille, carrure, visage, cheveux, signes distinctifs, tenue…";
+
 /** Textes modifiables en mode édition (les valeurs chiffrées se modifient dans leur bulle). */
-/** Textes de personnalité de l'onglet Histoire. */
-export type DndPersonalityField = "appearance" | "personality_traits" | "ideals" | "bonds" | "flaws" | "allies";
-
-export const DND_PERSONALITY_FIELDS: { key: DndPersonalityField; label: string; placeholder: string }[] = [
-  { key: "appearance", label: "Description physique", placeholder: "Taille, carrure, visage, cheveux, signes distinctifs, tenue…" },
-  { key: "personality_traits", label: "Traits de personnalité", placeholder: "Manières, habitudes, façon de parler…" },
-  { key: "ideals", label: "Idéaux", placeholder: "Ce en quoi il croit, ce qui le pousse à agir…" },
-  { key: "bonds", label: "Liens", placeholder: "Personnes, lieux ou causes auxquels il tient…" },
-  { key: "flaws", label: "Défauts", placeholder: "Vices, peurs, faiblesses…" },
-  { key: "allies", label: "Alliés et organisations", placeholder: "Mentor, compagnons, guilde, temple, faction…" },
-];
-
-const DND_PERSONALITY_KEYS = DND_PERSONALITY_FIELDS.map((p) => p.key);
-
-export const emptyPersonality = (): Record<DndPersonalityField, string> =>
-  Object.fromEntries(DND_PERSONALITY_KEYS.map((k) => [k, ""])) as Record<DndPersonalityField, string>;
-
-function personalityFrom(source: Partial<Record<DndPersonalityField, string | null>>): Record<DndPersonalityField, string> {
-  return Object.fromEntries(DND_PERSONALITY_KEYS.map((k) => [k, source[k] ?? ""])) as Record<DndPersonalityField, string>;
-}
-
-function personalityPayload(texts: Record<DndPersonalityField, string>): Record<DndPersonalityField, string | null> {
-  return Object.fromEntries(DND_PERSONALITY_KEYS.map((k) => [k, texts[k].trim() || null])) as Record<DndPersonalityField, string | null>;
-}
 
 export interface DndSheetEditForm {
   name: string;
@@ -1636,11 +1596,6 @@ export interface DndSheetEditForm {
   xp: string;
   description: string;
   backstory: string;
-  personality_traits: string;
-  ideals: string;
-  bonds: string;
-  flaws: string;
-  allies: string;
   appearance: string;
   /** Langues en plus du commun, séparées par des virgules. */
   languages: string;
@@ -1655,7 +1610,7 @@ export function sheetEditForm(character: DndCharacter): DndSheetEditForm {
     xp: String(character.xp),
     description: character.description ?? "",
     backstory: character.backstory ?? "",
-    ...personalityFrom(character),
+    appearance: character.appearance ?? "",
     languages: character.languages.filter((l) => l !== COMMON_LANGUAGE).join(", "),
     other_proficiencies: character.extra_proficiencies.other.join(", "),
   };
@@ -1665,7 +1620,7 @@ export function sheetEditForm(character: DndCharacter): DndSheetEditForm {
 export function sheetEditPatch(
   character: DndCharacter,
   form: DndSheetEditForm,
-): { error: string } | { patch: Pick<DndCharacter, "name" | "alignment" | "xp" | "description" | "backstory" | DndPersonalityField | "languages" | "extra_proficiencies"> } {
+): { error: string } | { patch: Pick<DndCharacter, "name" | "alignment" | "xp" | "description" | "backstory" | "appearance" | "languages" | "extra_proficiencies"> } {
   if (!form.name.trim()) return { error: "Le nom est obligatoire." };
   const xp = Number(form.xp.trim());
   if (!form.xp.trim() || !Number.isInteger(xp) || xp < 0) return { error: "Les PX doivent être un entier positif." };
@@ -1676,7 +1631,7 @@ export function sheetEditPatch(
       xp,
       description: form.description.trim() || null,
       backstory: form.backstory.trim() || null,
-      ...personalityPayload(form),
+      appearance: form.appearance.trim() || null,
       languages: splitList(form.languages).filter((l) => l !== COMMON_LANGUAGE),
       extra_proficiencies: { ...character.extra_proficiencies, other: splitList(form.other_proficiencies) },
     },

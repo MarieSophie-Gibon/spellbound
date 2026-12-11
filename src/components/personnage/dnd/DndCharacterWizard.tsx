@@ -18,7 +18,9 @@ import {
   CHARACTER_LANGUAGE_CHOICES,
   DND_ABILITY_METHODS,
   DND_PC_ALIGNMENTS,
-  DND_PERSONALITY_FIELDS,
+  DND_APPEARANCE_LABEL,
+  DND_APPEARANCE_PLACEHOLDER,
+  DND_BACKSTORY_LABEL,
   DND_RARE_LANGUAGES,
   DND_STANDARD_LANGUAGES,
   POINT_BUY_BUDGET,
@@ -93,6 +95,7 @@ const BACKSTORY_QUESTIONS = [
   "Le sentiment amoureux vous est-il familier ?",
   "Avez-vous été membre d'une organisation (guilde, culte…) ?",
   "Quels aspects de votre passé vous inspirent dans vos aventures ?",
+  "Quels traits de caractère, idéaux, liens et défauts le définissent ?",
 ];
 
 const numberInput = "w-16 bg-transparent border-b border-white/20 focus:border-[#E3CCCD]/60 py-1 text-white text-sm text-center outline-none transition-colors";
@@ -566,31 +569,19 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
           </Field>
 
           <Field
-            label="Passé du personnage"
+            label={DND_BACKSTORY_LABEL}
             hint={
               <span>
                 Pour vous guider : {BACKSTORY_QUESTIONS.join(" ")}
               </span>
             }
           >
-            <textarea value={draft.backstory} onChange={(e) => update("backstory", e.target.value)} placeholder="ex: Élevé par sa tante, archiviste à..." className={textArea} />
+            <textarea value={draft.backstory} onChange={(e) => update("backstory", e.target.value)} placeholder="ex: Élevé par sa tante, archiviste à... Curieux, loyal envers sa guilde, mais trop orgueilleux." className={textArea} />
           </Field>
 
-          <div className="space-y-3">
-            <p className="text-[10px] uppercase tracking-[0.15em] text-[#E3CCCD]/70">Personnalité (facultatif, modifiable ensuite sur la fiche)</p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-3">
-              {DND_PERSONALITY_FIELDS.map((p) => (
-                <Field key={p.key} label={p.label} className={p.key === "appearance" ? "md:col-span-2" : undefined}>
-                  <textarea
-                    value={draft.personality[p.key]}
-                    onChange={(e) => update("personality", { ...draft.personality, [p.key]: e.target.value })}
-                    placeholder={p.placeholder}
-                    className={`${textArea} h-20`}
-                  />
-                </Field>
-              ))}
-            </div>
-          </div>
+          <Field label={DND_APPEARANCE_LABEL}>
+            <textarea value={draft.appearance} onChange={(e) => update("appearance", e.target.value)} placeholder={DND_APPEARANCE_PLACEHOLDER} className={`${textArea} h-24`} />
+          </Field>
 
           <Field label="Illustration" hint="Facultative. Formats image courants, 5 Mo maximum.">
             <DndImagePicker previewUrl={imagePreview} onPick={pickImage} onRemove={imagePreview ? removeImage : undefined} />
@@ -677,10 +668,8 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
           <RecapSection title="Récit" onEdit={() => goTo(5)}>
             <RecapGrid>
               <RecapField label="Description" value={draft.description.trim()} multiline wide />
-              <RecapField label="Passé" value={draft.backstory.trim()} multiline wide />
-              {DND_PERSONALITY_FIELDS.map((p) => (
-                <RecapField key={p.key} label={p.label} value={draft.personality[p.key].trim()} multiline wide />
-              ))}
+              <RecapField label={DND_BACKSTORY_LABEL} value={draft.backstory.trim()} multiline wide />
+              <RecapField label={DND_APPEARANCE_LABEL} value={draft.appearance.trim()} multiline wide />
             </RecapGrid>
           </RecapSection>
         </WizardRecap>

@@ -13,15 +13,10 @@ import {
   Maximize2,
   Minimize2,
   Moon,
-  Link2,
   Pencil,
   Scale,
   ScrollText,
-  Skull,
-  Smile,
-  Star,
   UserRound,
-  Users,
   Shield,
   Sparkles,
   Trash2,
@@ -47,7 +42,6 @@ import type {
   DndCharacterSheet as Sheet,
   DndFeatureSource,
   DndPcAlignment,
-  DndPersonalityField,
   DndSheetEditForm,
   DndSkillLine,
   DndSkillProficiencyLevel,
@@ -55,7 +49,10 @@ import type {
 } from "@/types/dnd/characters";
 import {
   DND_PC_ALIGNMENTS,
-  DND_PERSONALITY_FIELDS,
+  DND_APPEARANCE_LABEL,
+  DND_APPEARANCE_PLACEHOLDER,
+  DND_BACKSTORY_LABEL,
+  DND_BACKSTORY_PLACEHOLDER,
   FEATURE_SOURCE_LABELS,
   baseAbilityPatch,
   classSpellList,
@@ -102,15 +99,6 @@ const SKILL_LEVELS: { value: DndSkillProficiencyLevel; label: string }[] = [
   { value: "maitrise", label: "Maîtrise" },
   { value: "expertise", label: "Expertise" },
 ];
-
-const PERSONALITY_ICONS: Record<DndPersonalityField, LucideIcon> = {
-  appearance: UserRound,
-  personality_traits: Smile,
-  ideals: Star,
-  bonds: Link2,
-  flaws: Skull,
-  allies: Users,
-};
 
 type SheetTab = "general" | "capacites" | "grimoire" | "inventaire" | "histoire";
 
@@ -868,45 +856,43 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
               </Panel>
             </div>
 
-            {/* PERSONNALITÉ */}
-            {DND_PERSONALITY_FIELDS.map((p) => (
-              <Panel key={p.key} title={p.label} icon={PERSONALITY_ICONS[p.key]}>
-                {form ? (
-                  <textarea
-                    value={form[p.key]}
-                    onChange={(e) => set(p.key, e.target.value)}
-                    autoFocus={focusField === p.key}
-                    placeholder={p.placeholder}
-                    aria-label={p.label}
-                    className={`${textArea} min-h-20`}
-                  />
-                ) : (
-                  <div
-                    onClick={canEdit ? () => startEdit(p.key) : undefined}
-                    title={canEdit ? `Cliquer pour modifier : ${p.label.toLowerCase()}` : undefined}
-                    className={`text-[13px] font-light text-white/90 leading-relaxed whitespace-pre-wrap rounded-lg ${canEdit ? "cursor-text hover:bg-white/5 transition-colors" : ""}`}
-                  >
-                    {character[p.key] || <span className="italic text-white/40">Non renseigné.</span>}
-                  </div>
-                )}
-              </Panel>
-            ))}
+            {/* APPARENCE */}
+            <Panel title={DND_APPEARANCE_LABEL} icon={UserRound}>
+              {form ? (
+                <textarea
+                  value={form.appearance}
+                  onChange={(e) => set("appearance", e.target.value)}
+                  autoFocus={focusField === "appearance"}
+                  placeholder={DND_APPEARANCE_PLACEHOLDER}
+                  aria-label={DND_APPEARANCE_LABEL}
+                  className={`${textArea} min-h-24`}
+                />
+              ) : (
+                <div
+                  onClick={canEdit ? () => startEdit("appearance") : undefined}
+                  title={canEdit ? "Cliquer pour modifier l'apparence" : undefined}
+                  className={`text-[13px] font-light text-white/90 leading-relaxed whitespace-pre-wrap rounded-lg ${canEdit ? "cursor-text hover:bg-white/5 transition-colors" : ""}`}
+                >
+                  {character.appearance || <span className="italic text-white/40">Non renseignée.</span>}
+                </div>
+              )}
+            </Panel>
 
-            {/* PASSÉ */}
-            <Panel title="Passé" icon={BookOpen}>
+            {/* PASSÉ ET PERSONNALITÉ */}
+            <Panel title={DND_BACKSTORY_LABEL} icon={BookOpen}>
               {form ? (
                 <textarea
                   value={form.backstory}
                   onChange={(e) => set("backstory", e.target.value)}
                   autoFocus={focusField === "backstory"}
-                  placeholder="Histoire du personnage…"
-                  aria-label="Passé"
+                  placeholder={DND_BACKSTORY_PLACEHOLDER}
+                  aria-label={DND_BACKSTORY_LABEL}
                   className={`${textArea} min-h-72`}
                 />
               ) : (
                 <div
                   onClick={canEdit ? () => startEdit("backstory") : undefined}
-                  title={canEdit ? "Cliquer pour modifier le passé" : undefined}
+                  title={canEdit ? "Cliquer pour modifier le passé et la personnalité" : undefined}
                   className={`text-[14px] font-light text-white/90 leading-relaxed whitespace-pre-wrap min-h-32 rounded-lg ${canEdit ? "cursor-text hover:bg-white/5 transition-colors" : ""}`}
                 >
                   {character.backstory || <span className="italic text-white/40">Aucune histoire renseignée.</span>}

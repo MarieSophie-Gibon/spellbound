@@ -662,19 +662,14 @@ describe("bonus et maîtrises ajoutés", () => {
 describe("modification directe de la fiche", () => {
   it("enregistre les textes en gardant les maîtrises ajoutées", () => {
     const pj = character({ extra_proficiencies: { skills: ["perception"], expertise: [], saves: ["DEX"], other: [] } });
-    const form = { ...sheetEditForm(pj), name: " Aelar le Sage ", xp: "900", languages: "Commun, Elfique, Nain", other_proficiencies: "Outils de voleur, Luth", ideals: " La connaissance ", flaws: "  " };
+    const form = { ...sheetEditForm(pj), name: " Aelar le Sage ", xp: "900", languages: "Commun, Elfique, Nain", other_proficiencies: "Outils de voleur, Luth", backstory: " Fidèle à sa guilde ", appearance: "  " };
     expect(sheetEditPatch(pj, form)).toEqual({
       patch: {
         name: "Aelar le Sage",
         alignment: null,
         xp: 900,
         description: null,
-        backstory: null,
-        personality_traits: null,
-        ideals: "La connaissance",
-        bonds: null,
-        flaws: null,
-        allies: null,
+        backstory: "Fidèle à sa guilde",
         appearance: null,
         languages: ["Elfique", "Nain"],
         extra_proficiencies: { skills: ["perception"], expertise: [], saves: ["DEX"], other: ["Outils de voleur", "Luth"] },
@@ -684,12 +679,12 @@ describe("modification directe de la fiche", () => {
     expect(sheetEditPatch(pj, { ...sheetEditForm(pj), xp: "-3" })).toEqual({ error: expect.stringMatching(/PX/) });
   });
 
-  it("reprend la personnalité dans le brouillon du wizard et l'enregistre", () => {
-    const pj = character({ ideals: "La connaissance", allies: null });
+  it("reprend le passé et l'apparence dans le brouillon du wizard et les enregistre", () => {
+    const pj = character({ backstory: "Archiviste", appearance: null });
     const draft = characterToDraft(pj);
-    expect(draft.personality).toMatchObject({ ideals: "La connaissance", allies: "" });
-    draft.personality.allies = " Guilde des scribes ";
-    expect(characterDraftToPayload(draft, ctx)).toMatchObject({ ideals: "La connaissance", allies: "Guilde des scribes", flaws: null });
+    expect(draft).toMatchObject({ backstory: "Archiviste", appearance: "" });
+    draft.appearance = " Grand, cheveux gris ";
+    expect(characterDraftToPayload(draft, ctx)).toMatchObject({ backstory: "Archiviste", appearance: "Grand, cheveux gris" });
   });
 
   it("modifie une valeur de base (saisie libre) et propose les bonus de chaque valeur", () => {
