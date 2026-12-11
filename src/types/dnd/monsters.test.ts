@@ -11,6 +11,7 @@ import {
   formatMonsterSubtitle,
   formatSavingThrows,
   formatSkills,
+  groupMonstersByType,
   monsterDraftToPayload,
   monsterToDraft,
   parseAbilities,
@@ -118,6 +119,23 @@ describe("initiative et jets de sauvegarde", () => {
     const monster = { ...loup, saving_throws: { DEX: 4 } };
     expect(savingThrowBonus(monster, "DEX")).toBe(4);
     expect(savingThrowBonus(monster, "CHA")).toBe(-2);
+  });
+});
+
+describe("navigation", () => {
+  it("regroupe par type (ordre des libellés) et trie par nom", () => {
+    const groups = groupMonstersByType([
+      { ...loup, name: "Ours" },
+      { ...loup, name: "Gobelin", creature_type: "humanoide" as const },
+      { ...loup, name: "Aigle" },
+      { ...loup, name: "Dragon rouge", creature_type: "dragon" as const },
+    ]);
+    expect(groups.map((g) => [g.label, g.monsters.map((m) => m.name)])).toEqual([
+      ["Bête", ["Aigle", "Ours"]],
+      ["Dragon", ["Dragon rouge"]],
+      ["Humanoïde", ["Gobelin"]],
+    ]);
+    expect(groupMonstersByType([])).toEqual([]);
   });
 });
 

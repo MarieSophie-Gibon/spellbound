@@ -1,14 +1,12 @@
-import { Image as ImageIcon, Maximize2, Minimize2, Pencil, Trash2 } from "lucide-react";
+import { Footprints, Heart, Image as ImageIcon, Maximize2, Minimize2, Pencil, Shield, Trash2, Zap, type LucideIcon } from "lucide-react";
 import { MagicCard } from "@/components/ui/MagicCard";
 import type { DndTextBlock } from "@/types/dnd/features";
 import type { DndMonster } from "@/types/dnd/monsters";
 import {
   DND_ABILITIES,
   abilityModifier,
-  formatArmorClass,
   formatBonus,
   formatChallengeRating,
-  formatHitPoints,
   formatInitiative,
   formatMonsterSubtitle,
   formatSkills,
@@ -33,7 +31,14 @@ export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFull
       {/* HEADER */}
       <div className="flex items-center justify-between gap-3 border-b border-[#E3CCCD]/20 pb-3 mb-3 shrink-0">
         <div className="min-w-0">
-          <h1 className="font-serif text-2xl md:text-3xl text-white tracking-wider wrap-break-word">{monster.name}</h1>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <h1 className="font-serif text-2xl md:text-3xl text-white tracking-wider wrap-break-word">{monster.name}</h1>
+            {monster.source_book && (
+              <span className="text-[10px] italic text-white/30" title="Source">
+                {monster.source_book}
+              </span>
+            )}
+          </div>
           <p className="text-[12px] italic text-[#E3CCCD]/70 mt-0.5">{formatMonsterSubtitle(monster)}</p>
         </div>
         {(onToggleFullscreen || canEdit) && (
@@ -78,28 +83,36 @@ export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFull
             )}
           </div>
 
-          <div className="w-full flex-1 sm:max-h-66 overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 bg-[#1E1941]/40 border border-[#E3CCCD]/20 rounded-2xl p-3 flex gap-4 text-[13px] font-light text-white/90 leading-relaxed shadow-inner">
-            <div className="shrink-0 mt-0.5">
-              <span className="text-[#E3CCCD]">✧</span>
+          {/* Même hauteur que l'illustration : la description occupe l'espace laissé par l'encart de combat. */}
+          <div className="w-full flex-1 min-w-0 flex flex-col gap-3 sm:h-66">
+            {/* DESCRIPTION */}
+            <div className="flex-1 min-h-0 max-h-60 sm:max-h-none overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 bg-[#1E1941]/40 border border-[#E3CCCD]/20 rounded-2xl p-3 flex gap-4 text-[13px] font-light text-white/90 leading-relaxed shadow-inner">
+              <div className="shrink-0 mt-0.5">
+                <span className="text-[#E3CCCD]">✧</span>
+              </div>
+              <div className="whitespace-pre-wrap">{monster.description || "Aucune description renseignée."}</div>
             </div>
-            <div className="whitespace-pre-wrap">{monster.description || "Aucune description renseignée."}</div>
+
+            {/* COMBAT : CA, initiative, vitesse, PV */}
+            <div className="shrink-0 bg-[#29206A]/20 border border-[#E3CCCD]/20 rounded-2xl p-3 space-y-3 shadow-inner">
+              <HitPointsGauge hitPoints={monster.hit_points} hitDice={monster.hit_dice} />
+
+              <div className="grid grid-cols-3 gap-2">
+                <CombatChip icon={Shield} label="Classe d'armure" value={String(monster.armor_class)} note={monster.armor_class_note} />
+                <CombatChip icon={Zap} label="Initiative" value={formatInitiative(monster.initiative)} />
+                <CombatChip icon={Footprints} label="Vitesse" value={monster.speed || "—"} />
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* BLOC DE STATISTIQUES */}
+        {/* CARACTÉRISTIQUES + AUTRES STATISTIQUES */}
         <div className="border border-dashed border-[#E3CCCD]/25 rounded-2xl p-5 text-[13px] text-white/90 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2">
-            <StatRow label="Classe d'armure" value={formatArmorClass(monster)} />
-            <StatRow label="Initiative" value={formatInitiative(monster.initiative)} />
-            <StatRow label="Points de vie" value={formatHitPoints(monster)} />
-            <StatRow label="Vitesse" value={monster.speed} />
-          </div>
-
-          {/* Caractéristiques : physiques puis mentales, format Caract · Score · Mod · JdS */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Physiques puis mentales, format Caract · Score · Mod · JdS */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
             {[DND_ABILITIES.slice(0, 3), DND_ABILITIES.slice(3)].map((group, g) => (
               <table key={g} className="w-full text-center text-[13px] border-separate border-spacing-y-1">
-                <thead>
+                <thead className={g === 1 ? "sm:table-header-group hidden" : undefined}>
                   <tr className="text-[9px] uppercase tracking-widest text-[#E3CCCD]/60">
                     <th className="text-left font-normal pl-3">Caract.</th>
                     <th className="font-normal">Score</th>
@@ -118,7 +131,10 @@ export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFull
                         </th>
                         <td className="font-serif text-white">{score}</td>
                         <td className="text-white/75">{formatBonus(abilityModifier(score))}</td>
-                        <td className={`rounded-r-lg ${isProficient ? "text-[#e9c46a] font-semibold" : "text-white/75"}`} title={isProficient ? "Jet de sauvegarde maîtrisé" : undefined}>
+                        <td
+                          className={`rounded-r-lg ${isProficient ? "text-[#e9c46a] font-semibold" : "text-white/75"}`}
+                          title={isProficient ? "Jet de sauvegarde maîtrisé" : undefined}
+                        >
                           {formatBonus(savingThrowBonus(monster, a.value))}
                         </td>
                       </tr>
@@ -135,14 +151,48 @@ export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFull
             <StatRow label="Immunités" value={monster.immunities} />
             <StatRow label="Sens" value={monster.senses} />
             <StatRow label="Langues" value={monster.languages} />
-            <StatRow label="Facteur de puissance" value={formatChallengeRating(monster.challenge_rating)} />
-            {monster.source_book && <StatRow label="Source" value={monster.source_book} />}
-          </div>
+            <StatRow label="Facteur de puissance" value={formatChallengeRating(monster.challenge_rating)} />          </div>
         </div>
 
         <BlockSection title="Traits" blocks={monster.traits} emptyLabel="Aucun trait renseigné." />
         <BlockSection title="Actions" blocks={monster.actions} emptyLabel="Aucune action renseignée." />
       </div>
+    </div>
+  );
+}
+
+function CombatChip({ icon: Icon, label, value, note }: { icon: LucideIcon; label: string; value: string; note?: string | null }) {
+  return (
+    <div className="rounded-xl border border-white/10 bg-[#1E1941]/50 px-2.5 py-2 min-w-0" title={label}>
+      <p className="flex items-center gap-1.5 text-[9px] uppercase tracking-widest text-[#E3CCCD]/60">
+        <Icon className="w-3 h-3 shrink-0" /> <span className="truncate">{label}</span>
+      </p>
+      <p className="font-serif text-lg text-white leading-tight mt-0.5 wrap-break-word">{value}</p>
+      {note && <p className="text-[11px] text-white/45 italic leading-snug">{note}</p>}
+    </div>
+  );
+}
+
+/** Points de vie : ligne discrète avec une jauge fine (pleine : valeur de base du monstre) et les dés de vie. */
+function HitPointsGauge({ hitPoints, hitDice }: { hitPoints: number; hitDice: string | null }) {
+  return (
+    <div className="flex items-center gap-3 text-[12px]">
+      <span className="flex items-center gap-1.5 shrink-0 text-white/80">
+        <Heart className="w-3.5 h-3.5 text-emerald-300/60" />
+        <span className="font-medium tabular-nums">{hitPoints}</span>
+        <span className="text-[10px] uppercase tracking-widest text-white/40">PV</span>
+      </span>
+      <div
+        role="meter"
+        aria-label="Points de vie"
+        aria-valuemin={0}
+        aria-valuemax={hitPoints}
+        aria-valuenow={hitPoints}
+        className="flex-1 h-1.5 rounded-full bg-white/8 overflow-hidden"
+      >
+        <div className="h-full w-full rounded-full bg-emerald-400/40" />
+      </div>
+      {hitDice && <span className="shrink-0 text-[11px] text-white/45">DV {hitDice}</span>}
     </div>
   );
 }

@@ -258,6 +258,20 @@ export function formatSkills(skills: Partial<Record<DndSkill, number>>): string 
     .join(", ");
 }
 
+/**
+ * Monstres regroupés par type de créature, pour la navigation : types dans l'ordre alphabétique
+ * de leur libellé, monstres par nom ; les types sans monstre sont omis.
+ */
+export function groupMonstersByType<M extends Pick<DndMonster, "creature_type" | "name">>(
+  monsters: M[],
+): { type: DndCreatureType; label: string; monsters: M[] }[] {
+  return DND_CREATURE_TYPES.map(({ value, label }) => ({
+    type: value,
+    label,
+    monsters: monsters.filter((m) => m.creature_type === value).sort((a, b) => a.name.localeCompare(b.name, "fr")),
+  })).filter((g) => g.monsters.length > 0);
+}
+
 // ── Lecture depuis la base ─────────────────────────────────────────────
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);

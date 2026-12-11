@@ -35,7 +35,7 @@ import type { DndClass, DndSubclass } from "@/types/dnd/classes";
 import { useDeleteDndMonster, useDndMonsters } from "@/hooks/systems/dnd5e/compendium/useDndMonsters";
 import { DndMonsterDetail } from "@/components/bestiaire/dnd/DndMonsterDetail";
 import { DndMonsterWizard } from "@/components/bestiaire/dnd/DndMonsterWizard";
-import type { DndMonster } from "@/types/dnd/monsters";
+import { groupMonstersByType, type DndMonster } from "@/types/dnd/monsters";
 
 interface DndCompendiumContentProps {
   section: DndSection | null;
@@ -785,10 +785,24 @@ export function DndSpeciesSidebarList({ campaignId, ...rest }: SidebarListProps)
   return <SidebarItemList items={data} isLoading={isLoading} empty="Aucune espèce." {...rest} />;
 }
 
-/** Liste des créatures sous « Créatures » dans la barre latérale du bestiaire. */
+/** Liste des créatures sous « Créatures » dans la barre latérale du bestiaire, regroupées par type. */
 export function DndMonstersSidebarList({ campaignId, hideCampaignMonsters, ...rest }: SidebarListProps & { hideCampaignMonsters?: boolean }) {
   const { data, isLoading } = useDndMonsters(campaignId);
-  return <SidebarItemList items={visibleMonsters(data, hideCampaignMonsters)} isLoading={isLoading} empty="Aucune créature." {...rest} />;
+  const groups = groupMonstersByType(visibleMonsters(data, hideCampaignMonsters));
+  if (isLoading || groups.length === 0) return <SidebarItemList items={[]} isLoading={isLoading} empty="Aucune créature." {...rest} />;
+  return (
+    <>
+      {groups.map((group) => (
+        <div key={group.type} role="group" aria-label={group.label} className="pb-1">
+          <p className="flex items-center justify-between px-2.5 pt-1.5 pb-0.5 text-[9px] uppercase tracking-widest text-[#E3CCCD]/55">
+            <span>{group.label}</span>
+            <span className="text-white/30 tabular-nums">{group.monsters.length}</span>
+          </p>
+          <SidebarItemList items={group.monsters} isLoading={false} empty="" {...rest} />
+        </div>
+      ))}
+    </>
+  );
 }
 
 /** Liste des classes sous « Classes » dans la barre latérale. */
