@@ -1,3 +1,4 @@
+import { AppSelect } from "@/components/ui/AppSelect";
 import { Link2, Plus, Trash2 } from "lucide-react";
 
 export type LinkMode = "internal_block" | "cross_chapter";
@@ -110,27 +111,24 @@ export function LinkBlock({
               />
 
               <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2">
-                <select
+                <AppSelect
+                  variant="box"
                   value={choice.targetChapitreId}
-                  onChange={(e) => updateChoice(index, { targetChapitreId: e.target.value, targetBlockId: "" })}
-                  className="bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-[13px] text-white/85 outline-none focus:border-sky-300/35"
-                >
-                  <option value="">Chapitre courant</option>
-                  {chapterTargets.map((target) => (
-                    <option key={target.id} value={target.id}>{target.label}</option>
-                  ))}
-                </select>
+                  onValueChange={(v) => updateChoice(index, { targetChapitreId: v, targetBlockId: "" })}
+                  className="bg-black/30! border-white/10! text-[13px]! px-3!"
+                  options={[{ value: "", label: "Chapitre courant", muted: true }, ...chapterTargets.map((target) => ({ value: target.id, label: target.label }))]}
+                />
 
-                <select
+                <AppSelect
+                  variant="box"
                   value={choice.targetBlockId}
-                  onChange={(e) => updateChoice(index, { targetBlockId: e.target.value })}
-                  className="bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-[13px] text-white/85 outline-none focus:border-sky-300/35"
-                >
-                  <option value="">{choice.targetChapitreId ? "Haut du chapitre" : "Selectionner un bloc"}</option>
-                  {blockTargetsForChoice(choice).map((target) => (
-                    <option key={target.id} value={target.id}>{target.label}</option>
-                  ))}
-                </select>
+                  onValueChange={(v) => updateChoice(index, { targetBlockId: v })}
+                  className="bg-black/30! border-white/10! text-[13px]! px-3!"
+                  options={[
+                    { value: "", label: choice.targetChapitreId ? "Haut du chapitre" : "Sélectionner un bloc", muted: true },
+                    ...blockTargetsForChoice(choice).map((target) => ({ value: target.id, label: target.label })),
+                  ]}
+                />
 
                 <button
                   type="button"

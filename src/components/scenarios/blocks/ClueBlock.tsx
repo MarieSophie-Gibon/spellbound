@@ -1,3 +1,5 @@
+import { AppSelect } from "@/components/ui/AppSelect";
+import { isInsideSelectPopup } from "@/lib/selectPopup";
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useScenarioBlocksData } from "@/hooks/scenarios/useScenarioBlocksData";
@@ -8,7 +10,7 @@ import type { EquipementType } from "@/components/compendium/cof/equipement/Magi
 function useClickOutside(ref: React.RefObject<HTMLElement | null>, cb: () => void) {
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) cb();
+      if (ref.current && !ref.current.contains(e.target as Node) && !isInsideSelectPopup(e.target)) cb();
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
@@ -365,10 +367,15 @@ export function ClueBlock({ campaignId, data, onChange, isEditing }: ClueBlockPr
         {/* Pill stat+DD alignée à droite quand le test est ouvert */}
         {showTest && (
           <div className="inline-flex items-center rounded-full border border-sky-400/30 bg-sky-900/60 overflow-hidden divide-x divide-sky-500/25">
-            <select value={data.testStat ?? "PER"} onChange={(e) => onChange({ testStat: e.target.value })}
-              className="bg-transparent pl-3.5 pr-2.5 py-1.5 text-sky-100 text-[11px] font-bold uppercase tracking-widest outline-none cursor-pointer appearance-none">
-              {STATS.map((s) => <option key={s} value={s} className="bg-[#1E1941] normal-case tracking-normal font-normal">{s}</option>)}
-            </select>
+            <div className="w-20">
+              <AppSelect
+                value={data.testStat ?? "PER"}
+                onValueChange={(v) => onChange({ testStat: v })}
+                aria-label="Caractéristique testée"
+                className="border-0! pl-3.5! pr-2! py-1.5! text-sky-100! text-[11px]! font-bold uppercase tracking-widest"
+                options={STATS.map((s) => ({ value: s, label: s }))}
+              />
+            </div>
             <div className="flex items-center gap-1.5 px-3 py-1.5">
               <span className="text-[9px] text-sky-400/55 font-mono uppercase tracking-widest">DD</span>
               <input type="number" value={data.testDd ?? 10} onChange={(e) => onChange({ testDd: parseInt(e.target.value) || 10 })}

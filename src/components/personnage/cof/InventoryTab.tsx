@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { Coins, Gift, Package, Shield, Sword, Target, Backpack, Loader2, Plus, Pencil, Trash2, X, Save } from "lucide-react";
 import { createPortal } from "react-dom";
 import { DeleteConfirmModal } from "@/components/compendium/cof/DeleteConfirmModal";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AppSelect } from "@/components/ui/AppSelect";
 import { CompendiumItemSelect, CUSTOM_ITEM_VALUE } from "@/components/personnage/cof/CompendiumItemSelect";
 import EquipementWizard from "@/components/compendium/cof/equipement/MagicalItemWizard";
 import type { EquipementType } from "@/components/compendium/cof/equipement/MagicalItemWizard";
@@ -116,7 +116,6 @@ export default function InventoryTab({
     setItemToDelete(null);
   };
 
-  const selectItemClass = "!text-white **:!text-white hover:!text-white focus:!text-white data-highlighted:!text-white hover:bg-white/10 focus:bg-white/10 data-highlighted:bg-white/10 data-[state=checked]:!text-white";
 
   if (isLoading) return <div className="flex justify-center py-10"><Loader2 className="w-8 h-8 text-[#E3CCCD]/50 animate-spin" /></div>;
 
@@ -245,20 +244,19 @@ export default function InventoryTab({
             <div className="space-y-4">
               <div>
                 <label className="block text-[10px] uppercase tracking-widest text-white/40 mb-1">Catégorie</label>
-                <Select
+                <AppSelect
+                  variant="box"
                   value={formData.item_type}
                   onValueChange={(val) => setFormData({ ...formData, item_type: val as ItemType, item_id: null, nom_custom: "", description_custom: "" })}
-                >
-                  <SelectTrigger className="w-full h-10.5 bg-[#2C255F]/65 border border-white/20 rounded-lg px-2.5 text-white text-sm focus-visible:ring-0">
-                    <SelectValue placeholder="Choisir une catégorie" />
-                  </SelectTrigger>
-                  <SelectContent className="bg-[#2A2458] border border-white/18 text-white rounded-lg overflow-hidden">
-                    <SelectItem value="arme_contact" className={selectItemClass}>Arme de contact</SelectItem>
-                    <SelectItem value="arme_distance" className={selectItemClass}>Arme à distance</SelectItem>
-                    <SelectItem value="armure" className={selectItemClass}>Armure / Bouclier</SelectItem>
-                    <SelectItem value="equipement" className={selectItemClass}>Équipement divers</SelectItem>
-                  </SelectContent>
-                </Select>
+                  placeholder="Choisir une catégorie"
+                  className="h-10.5!"
+                  options={[
+                    { value: "arme_contact", label: "Arme de contact" },
+                    { value: "arme_distance", label: "Arme à distance" },
+                    { value: "armure", label: "Armure / Bouclier" },
+                    { value: "equipement", label: "Équipement divers" },
+                  ]}
+                />
               </div>
 
               <div>

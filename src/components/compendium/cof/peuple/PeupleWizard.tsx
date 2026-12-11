@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { AppSelect } from "@/components/ui/AppSelect";
 import { useEffect, useState } from "react";
 import { ModalLayout } from "@/components/ui/ModalLayout";
 import {
@@ -325,16 +326,13 @@ export function PeupleWizard({
                       <p className="text-[11px] text-white/40 italic">Aucune autre campagne disponible.</p>
                     ) : (
                       <>
-                        <select
+                        <AppSelect
+                          variant="box"
                           value={importSelectedCampaignId}
-                          onChange={e => { setImportSelectedCampaignId(e.target.value); setImportSearch(''); }}
-                          className="w-full bg-[#1a1540] border border-white/20 rounded-lg px-3 py-2 text-[12px] text-white outline-none"
-                        >
-                          <option value="">Choisir une campagne…</option>
-                          {importCampaigns.map(c => (
-                            <option key={c.id} value={c.id}>{c.nom}</option>
-                          ))}
-                        </select>
+                          onValueChange={v => { setImportSelectedCampaignId(v); setImportSearch(''); }}
+                          placeholder="Choisir une campagne…"
+                          options={importCampaigns.map(c => ({ value: String(c.id), label: c.nom }))}
+                        />
                         {importSelectedCampaignId && (
                           <>
                             <input

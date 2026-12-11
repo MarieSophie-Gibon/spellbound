@@ -41,6 +41,10 @@ import LoreTab from "@/components/personnage/cof/LoreTab";
 import LevelUpOverlay from "@/components/personnage/cof/wizard/LevelUpOverlay";
 import FamilierTab from "@/components/personnage/cof/FamilierTab";
 import VoieEditModal from "@/components/personnage/cof/wizard/VoieEditModal";
+import { AppSelect } from "@/components/ui/AppSelect";
+import { isInsideSelectPopup } from "@/lib/selectPopup";
+
+const SEXE_OPTIONS = ["Masculin", "Féminin", "Autre"].map((s) => ({ value: s, label: s }));
 
 const STATS_KEYS = ["FOR", "CON", "AGI", "PER", "CHA", "INT", "VOL"] as const;
 type StatKey = (typeof STATS_KEYS)[number];
@@ -453,7 +457,7 @@ export function PersonnageDetail({
     const handlePointerDown = (event: MouseEvent) => {
       const target = event.target as Node | null;
       if (!target) return;
-      if (containerRef.current?.contains(target)) return;
+      if (containerRef.current?.contains(target) || isInsideSelectPopup(target)) return;
       void handleSaveRef.current?.();
     };
     document.addEventListener("mousedown", handlePointerDown);
@@ -682,16 +686,7 @@ export function PersonnageDetail({
                 {type === "pj" && (
                   <div className="flex items-center gap-1.5 shrink-0 min-w-[170px]">
                     <span className="text-[10px] uppercase tracking-widest text-white/40">Joueur</span>
-                    <select
-                      value={editUserId}
-                      onChange={(e) => setEditUserId(e.target.value)}
-                      className="min-w-0 flex-1 bg-white/5 border border-white/15 focus:border-[#E3CCCD]/45 rounded-lg px-2 py-1 text-white/85 text-xs outline-none transition-colors appearance-none cursor-pointer"
-                    >
-                      <option value="" className="bg-[#1E1941] text-white/50">Non assigne</option>
-                      {players.map((p) => (
-                        <option key={p.id} value={p.id} className="bg-[#1E1941] text-white">{p.pseudo}</option>
-                      ))}
-                    </select>
+                    <div className="min-w-0 flex-1"><AppSelect variant="box" value={editUserId} onValueChange={setEditUserId} className="py-1! px-2! text-xs! bg-white/5!" options={[{ value: "", label: "Non assigné", muted: true }, ...players.map((p) => ({ value: String(p.id), label: p.pseudo }))]} /></div>
                   </div>
                 )}
               </>
@@ -1013,15 +1008,7 @@ export function PersonnageDetail({
                   <div className="flex flex-col sm:flex-row gap-4">
                     <div className="flex-1 space-y-1.5">
                       <label className="text-[10px] uppercase tracking-[0.15em] text-white/60">Sexe</label>
-                      <select
-                        value={editSexe}
-                        onChange={(e) => setEditSexe(e.target.value)}
-                        className="w-full bg-white/5 border border-white/15 focus:border-[#E3CCCD]/50 rounded-xl px-3.5 py-2.5 text-white text-sm outline-none transition-colors appearance-none cursor-pointer"
-                      >
-                        <option value="Masculin" className="bg-[#1E1941]">Masculin</option>
-                        <option value="Féminin" className="bg-[#1E1941]">Féminin</option>
-                        <option value="Autre" className="bg-[#1E1941]">Autre</option>
-                      </select>
+                      <AppSelect variant="box" value={editSexe} onValueChange={setEditSexe} className="rounded-xl! bg-white/5! px-3.5! py-2.5!" options={SEXE_OPTIONS} />
                     </div>
                     <div className="flex-1 space-y-1.5">
                       <label className="text-[10px] uppercase tracking-[0.15em] text-white/60">Âge</label>
@@ -1574,15 +1561,7 @@ export function PersonnageDetail({
                     <div className="flex flex-col sm:flex-row gap-4">
                       <div className="flex-1 space-y-1.5">
                         <label className="text-[10px] uppercase tracking-[0.15em] text-white/60">Sexe</label>
-                        <select
-                          value={editSexe}
-                          onChange={(e) => setEditSexe(e.target.value)}
-                          className="w-full bg-white/5 border border-white/15 focus:border-[#E3CCCD]/50 rounded-xl px-3.5 py-2.5 text-white text-sm outline-none transition-colors appearance-none cursor-pointer"
-                        >
-                          <option value="Masculin" className="bg-[#1E1941]">Masculin</option>
-                          <option value="Féminin" className="bg-[#1E1941]">Féminin</option>
-                          <option value="Autre" className="bg-[#1E1941]">Autre</option>
-                        </select>
+                        <AppSelect variant="box" value={editSexe} onValueChange={setEditSexe} className="rounded-xl! bg-white/5! px-3.5! py-2.5!" options={SEXE_OPTIONS} />
                       </div>
                       <div className="flex-1 space-y-1.5">
                         <label className="text-[10px] uppercase tracking-[0.15em] text-white/60">Âge</label>
