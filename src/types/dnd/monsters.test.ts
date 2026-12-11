@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyTextBlock } from "@/types/dnd/features";
+import { clampZoom, frameImageStyle, parseFrame } from "@/types/dnd/imageFrame";
 import {
   abilityModifier,
   createEmptyMonsterDraft,
-  formatArmorClass,
   formatBonus,
   formatChallengeRating,
   formatHitPoints,
@@ -41,7 +41,8 @@ const loup: DndMonster = {
   size: "M",
   alignment: "non_aligne",
   armor_class: 13,
-  armor_class_note: "armure naturelle",
+  card_frame: { zoom: 1.5, offsetX: 10, offsetY: -5 },
+  token_frame: { zoom: 1, offsetX: 0, offsetY: 18 },
   initiative: 2,
   hit_points: 11,
   hit_dice: "2d8 + 2",
@@ -52,6 +53,7 @@ const loup: DndMonster = {
   senses: "Perception passive 13",
   languages: null,
   challenge_rating: "1/4",
+  vulnerabilities: null,
   resistances: null,
   immunities: null,
   traits: [{ title: "Tactique de meute", description: "Avantage." }],
@@ -88,8 +90,6 @@ describe("affichage", () => {
   });
 
   it("formate CA, PV, bonus, sauvegardes et compétences", () => {
-    expect(formatArmorClass(loup)).toBe("13 (armure naturelle)");
-    expect(formatArmorClass({ ...loup, armor_class_note: null })).toBe("13");
     expect(formatHitPoints(loup)).toBe("11 (2d8 + 2)");
     expect(formatBonus(-1)).toBe("−1");
     expect(formatSavingThrows({ SAG: 3, DEX: 5 })).toBe("DEX +5, SAG +3");
@@ -119,6 +119,59 @@ describe("initiative et jets de sauvegarde", () => {
     const monster = { ...loup, saving_throws: { DEX: 4 } };
     expect(savingThrowBonus(monster, "DEX")).toBe(4);
     expect(savingThrowBonus(monster, "CHA")).toBe(-2);
+  });
+});
+
+describe("PNJ et vulnérabilités", () => {
+  it("prépare un PNJ humanoïde sans alignement, avec son propre message de nom", () => {
+    const draft = createEmptyMonsterDraft("npc");
+    expect(draft).toMatchObject({ creature_type: "humanoide", alignment: null, species_id: null });
+    expect(validateMonsterDraft(draft, "npc")).toBe("Le nom du PNJ est obligatoire.");
+  });
+
+  it("affiche l'espèce avec le type de créature", () => {
+    expect(formatMonsterSubtitle({ creature_type: "humanoide", size: "M", alignment: "neutre" }, "Elfe")).toBe("Humanoïde (Elfe) de taille M, neutre");
+  });
+
+  it("enregistre les vulnérabilités, sans envoyer l'espèce dans le bloc commun", () => {
+    const payload = monsterDraftToPayload(validDraft({ vulnerabilities: " feu ", species_id: "elfe" }));
+    expect(payload.vulnerabilities).toBe("feu");
+    expect(payload).not.toHaveProperty("species_id");
+    expect(payload).not.toHaveProperty("backstory");
+    expect(payload).not.toHaveProperty("species_name");
+    expect(payload).not.toHaveProperty("armor_class_note");
+    expect(monsterToDraft({ ...loup, species_name: "Kenku" }).species_name).toBe("Kenku");
+    expect(monsterToDraft({ ...loup, backstory: "Ancien soldat" }).backstory).toBe("Ancien soldat");
+    expect(monsterToDraft(loup).backstory).toBe("");
+    expect(monsterToDraft({ ...loup, vulnerabilities: "radiant", species_id: "nain" })).toMatchObject({ vulnerabilities: "radiant", species_id: "nain" });
+  });
+});
+
+describe("cadrage de l'illustration", () => {
+  it("garde les cadrages de la carte et du jeton à l'aller-retour", () => {
+    const payload = monsterDraftToPayload(monsterToDraft(loup));
+    expect(payload.card_frame).toEqual(loup.card_frame);
+    expect(payload.token_frame).toEqual(loup.token_frame);
+  });
+
+  it("part des cadrages par défaut pour un nouveau monstre", () => {
+    expect(createEmptyMonsterDraft()).toMatchObject({ card_frame: { zoom: 1, offsetX: 0, offsetY: 0 }, token_frame: { zoom: 1, offsetX: 0, offsetY: 18 } });
+  });
+
+  it("lit un cadrage invalide ou absent comme le cadrage par défaut, et borne les valeurs", () => {
+    expect(parseFrame(null, "token")).toEqual({ zoom: 1, offsetX: 0, offsetY: 18 });
+    expect(parseFrame({ zoom: "2", offsetX: 500, offsetY: -12.344 }, "card")).toEqual({ zoom: 1, offsetX: 50, offsetY: -12.34 });
+    expect(parseFrame({ offsetX: 500 }, "token").offsetX).toBe(150);
+    expect(parseFrame({ zoom: 99 }, "card").zoom).toBe(6);
+    expect(clampZoom(Number.NaN)).toBe(1);
+  });
+
+  it("remplit la carte et garde l'image entière dans le jeton", () => {
+    // Carte : le décalage déplace le point de cadrage dans l'image ; glisser vers le bas (offsetY > 0) montre le haut.
+    expect(frameImageStyle(loup.card_frame, "card")).toMatchObject({ objectFit: "cover", objectPosition: "40% 55%", transform: "scale(1.5)" });
+    expect(frameImageStyle({ zoom: 1, offsetX: 0, offsetY: 50 }, "card").objectPosition).toBe("50% 0%");
+    expect(frameImageStyle(loup.token_frame, "token").transform).toBe("translate(0%, 18%) scale(1)");
+    expect(frameImageStyle(loup.token_frame, "token").objectFit).toBe("contain");
   });
 });
 

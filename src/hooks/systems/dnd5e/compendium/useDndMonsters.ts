@@ -3,6 +3,7 @@ import { supabase } from "@/lib/supabase";
 import { assertDeleted } from "@/lib/deleteGuard";
 import { uploadDndCompendiumImage } from "@/hooks/systems/dnd5e/compendium/dndCompendiumImage";
 import type { DndMonster, DndMonsterDraft } from "@/types/dnd/monsters";
+import { parseFrame } from "@/types/dnd/imageFrame";
 import {
   abilityModifier,
   challengeRatingInfo,
@@ -17,7 +18,7 @@ import {
   validateMonsterDraft,
 } from "@/types/dnd/monsters";
 
-interface DbMonsterRow {
+export interface DbMonsterRow {
   id: string;
   name: string | null;
   description: string | null;
@@ -26,7 +27,8 @@ interface DbMonsterRow {
   size: string | null;
   alignment: string | null;
   armor_class: number | null;
-  armor_class_note: string | null;
+  card_frame: unknown;
+  token_frame: unknown;
   initiative: number | null;
   hit_points: number | null;
   hit_dice: string | null;
@@ -37,6 +39,7 @@ interface DbMonsterRow {
   senses: string | null;
   languages: string | null;
   challenge_rating: string | null;
+  vulnerabilities: string | null;
   resistances: string | null;
   immunities: string | null;
   traits: unknown;
@@ -61,7 +64,8 @@ export function toMonster(row: DbMonsterRow): DndMonster {
     size: isSize(row.size) ? row.size : "M",
     alignment: isAlignment(row.alignment) ? row.alignment : null,
     armor_class: row.armor_class ?? 10,
-    armor_class_note: row.armor_class_note,
+    card_frame: parseFrame(row.card_frame, "card"),
+    token_frame: parseFrame(row.token_frame, "token"),
     initiative: row.initiative ?? abilityModifier(abilities.DEX),
     hit_points: row.hit_points ?? 1,
     hit_dice: row.hit_dice,
@@ -72,6 +76,7 @@ export function toMonster(row: DbMonsterRow): DndMonster {
     senses: row.senses,
     languages: row.languages,
     challenge_rating: cr,
+    vulnerabilities: row.vulnerabilities ?? null,
     resistances: row.resistances,
     immunities: row.immunities,
     traits: parseMonsterBlocks(row.traits),

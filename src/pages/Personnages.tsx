@@ -12,6 +12,7 @@ import { useRevealedPnjIds, useToggleRevealedPnj } from "@/hooks/campaign/useCam
 import { usePersonnagesData, type PersonnageListItem } from "@/hooks/systems/cof/personnage/usePersonnagesData";
 import type { RpgSystem } from "@/lib/types/rpgSystem";
 import { PersonnagesSystemSwitcher } from "@/components/systems/PersonnagesSystemSwitcher";
+import { DndPersonnages } from "@/components/personnage/dnd/DndPersonnages";
 
 interface PersonnagesProps {
   campaignId: string;
@@ -294,5 +295,11 @@ export function Personnages({ campaignId, onBack, isMJ = false, campaignSystem }
     </>
   );
 
-  return <PersonnagesSystemSwitcher system={campaignSystem} cofContent={cofContent} />;
+  return (
+    <PersonnagesSystemSwitcher
+      system={campaignSystem}
+      cofContent={cofContent}
+      dnd5eContent={<DndPersonnages campaignId={campaignId} onBack={onBack} isMJ={isMJ} />}
+    />
+  );
 }

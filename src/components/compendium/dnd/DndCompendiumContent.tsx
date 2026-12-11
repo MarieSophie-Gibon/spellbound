@@ -32,7 +32,7 @@ import { DndClassDetail } from "@/components/compendium/dnd/classes/DndClassDeta
 import { DndClassWizard } from "@/components/compendium/dnd/classes/DndClassWizard";
 import { DndSubclassWizard } from "@/components/compendium/dnd/classes/DndSubclassWizard";
 import type { DndClass, DndSubclass } from "@/types/dnd/classes";
-import { useDeleteDndMonster, useDndMonsters } from "@/hooks/systems/dnd5e/compendium/useDndMonsters";
+import { useDeleteDndMonster, useDndMonsters, useSaveDndMonster } from "@/hooks/systems/dnd5e/compendium/useDndMonsters";
 import { DndMonsterDetail } from "@/components/bestiaire/dnd/DndMonsterDetail";
 import { DndMonsterWizard } from "@/components/bestiaire/dnd/DndMonsterWizard";
 import { groupMonstersByType, type DndMonster } from "@/types/dnd/monsters";
@@ -142,6 +142,7 @@ function DndMonstersSection({
 }: SectionProps & { selectedId?: string | null; onSelect?: (id: string | null) => void; hideCampaignMonsters?: boolean }) {
   const monstersQuery = useDndMonsters(campaignId);
   const deleteMonster = useDeleteDndMonster();
+  const saveMonster = useSaveDndMonster(campaignId);
   const [wizard, setWizard] = useState<WizardState<DndMonster>>(null);
   const [toDelete, setToDelete] = useState<DndMonster | null>(null);
   const openWizard = wizard ?? (createRequested && !readOnly ? "new" : null);
@@ -204,7 +205,8 @@ function DndMonstersSection({
 
       {openWizard && (
         <DndMonsterWizard
-          campaignId={campaignId}
+          save={saveMonster}
+          visibilityLabel={(openWizard === "new" ? campaignId : openWizard.campaign_id) ? "Cette campagne uniquement" : "Bestiaire général"}
           initialData={openWizard === "new" ? undefined : openWizard}
           onSuccess={(id) => onSelect?.(id)}
           onClose={closeWizard}

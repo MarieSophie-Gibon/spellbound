@@ -1,5 +1,6 @@
 import type { DndAbility } from "@/types/dnd/compendium";
 import type { DndTextBlock, DndTextBlockDraft } from "@/types/dnd/features";
+import { DEFAULT_FRAMES, type DndImageFrame } from "@/types/dnd/imageFrame";
 import { createEmptyTextBlock, parseTextBlocks } from "@/types/dnd/features";
 import type { DndCreatureType, DndSize } from "@/types/dnd/species";
 import { DND_CREATURE_TYPES, DND_SIZES, creatureTypeLabel } from "@/types/dnd/species";
@@ -115,11 +116,14 @@ export interface DndMonster {
   name: string;
   description: string | null;
   image_url: string | null;
+  /** Cadrage de l'illustration dans la carte. */
+  card_frame: DndImageFrame;
+  /** Cadrage du jeton de battlemap. */
+  token_frame: DndImageFrame;
   creature_type: DndCreatureType;
   size: DndSize;
   alignment: DndAlignment | null;
   armor_class: number;
-  armor_class_note: string | null;
   /** Bonus d'initiative. */
   initiative: number;
   hit_points: number;
@@ -133,6 +137,7 @@ export interface DndMonster {
   senses: string | null;
   languages: string | null;
   challenge_rating: string;
+  vulnerabilities: string | null;
   resistances: string | null;
   immunities: string | null;
   traits: DndTextBlock[];
@@ -149,11 +154,18 @@ export interface DndMonsterDraft {
   name: string;
   description: string;
   image_url: string | null;
+  card_frame: DndImageFrame;
+  token_frame: DndImageFrame;
   creature_type: DndCreatureType;
+  /** PNJ uniquement : espèce du compendium (dnd_species.id). Toujours null pour un monstre. */
+  species_id: string | null;
+  /** PNJ uniquement : espèce saisie librement (absente du compendium) ; ignorée si `species_id` est choisi. */
+  species_name: string;
+  /** PNJ uniquement : historique (passé, motivations). Toujours vide pour un monstre. */
+  backstory: string;
   size: DndSize;
   alignment: DndAlignment | null;
   armor_class: string;
-  armor_class_note: string;
   /** Vide = modificateur de DEX. */
   initiative: string;
   hit_points: string;
@@ -166,6 +178,7 @@ export interface DndMonsterDraft {
   senses: string;
   languages: string;
   challenge_rating: string;
+  vulnerabilities: string;
   resistances: string;
   immunities: string;
   traits: DndTextBlockDraft[];
@@ -218,15 +231,11 @@ export function formatTypeAndSize(type: string, size: string): string {
   return `${creatureTypeLabel(type)} de taille ${size}`;
 }
 
-/** « Bête de taille G, non aligné ». */
-export function formatMonsterSubtitle(monster: Pick<DndMonster, "creature_type" | "size" | "alignment">): string {
+/** « Bête de taille G, non aligné » ; avec une espèce (PNJ) : « Humanoïde (Elfe) de taille M, neutre ». */
+export function formatMonsterSubtitle(monster: Pick<DndMonster, "creature_type" | "size" | "alignment">, speciesName?: string | null): string {
   const alignment = alignmentLabel(monster.alignment);
-  return [formatTypeAndSize(monster.creature_type, monster.size), alignment.toLowerCase()].filter(Boolean).join(", ");
-}
-
-/** « 17 (armure naturelle) ». */
-export function formatArmorClass(monster: Pick<DndMonster, "armor_class" | "armor_class_note">): string {
-  return monster.armor_class_note ? `${monster.armor_class} (${monster.armor_class_note})` : String(monster.armor_class);
+  const type = speciesName ? `${creatureTypeLabel(monster.creature_type)} (${speciesName})` : creatureTypeLabel(monster.creature_type);
+  return [`${type} de taille ${monster.size}`, alignment.toLowerCase()].filter(Boolean).join(", ");
 }
 
 /** « +2 (12) » : bonus d'initiative et score passif (10 + bonus). */
@@ -318,16 +327,31 @@ export function isAlignment(value: unknown): value is DndAlignment {
 
 const DEFAULT_CR = "1";
 
-export function createEmptyMonsterDraft(): DndMonsterDraft {
+/** Bloc de statistiques d'un monstre du bestiaire ou d'un PNJ de campagne (mêmes champs). */
+export type DndStatBlockKind = "monster" | "npc";
+
+export function createEmptyMonsterDraft(kind: DndStatBlockKind = "monster"): DndMonsterDraft {
+  return {
+    ...createBaseDraft(),
+    // Un PNJ est le plus souvent un humanoïde ; son alignement est laissé au choix du MJ.
+    ...(kind === "npc" ? { creature_type: "humanoide" as const, alignment: null } : {}),
+  };
+}
+
+function createBaseDraft(): DndMonsterDraft {
   return {
     name: "",
     description: "",
     image_url: null,
+    card_frame: { ...DEFAULT_FRAMES.card },
+    token_frame: { ...DEFAULT_FRAMES.token },
+    species_id: null,
+    species_name: "",
+    backstory: "",
     creature_type: "bete",
     size: "M",
     alignment: "non_aligne",
     armor_class: "10",
-    armor_class_note: "",
     initiative: "",
     hit_points: "",
     hit_dice: "",
@@ -338,6 +362,7 @@ export function createEmptyMonsterDraft(): DndMonsterDraft {
     senses: "",
     languages: "",
     challenge_rating: DEFAULT_CR,
+    vulnerabilities: "",
     resistances: "",
     immunities: "",
     traits: [],
@@ -354,7 +379,10 @@ function mapValues<K extends string, A, B>(record: Partial<Record<K, A>>, fn: (v
   return result;
 }
 
-export function monsterToDraft(monster: DndMonster): DndMonsterDraft {
+/** `species_id`, `species_name` et `backstory` n'existent que pour un PNJ. */
+export function monsterToDraft(
+  monster: DndMonster & { species_id?: string | null; species_name?: string | null; backstory?: string | null },
+): DndMonsterDraft {
   const toBlockDraft = (b: DndTextBlock) => ({ ...createEmptyTextBlock(), ...b });
   return {
     id: monster.id,
@@ -365,7 +393,8 @@ export function monsterToDraft(monster: DndMonster): DndMonsterDraft {
     size: monster.size,
     alignment: monster.alignment,
     armor_class: String(monster.armor_class),
-    armor_class_note: monster.armor_class_note ?? "",
+    card_frame: { ...monster.card_frame },
+    token_frame: { ...monster.token_frame },
     // Laissé vide quand il suit le modificateur de DEX : il continuera de le suivre.
     initiative: monster.initiative === abilityModifier(monster.abilities.DEX) ? "" : bonusToText(monster.initiative),
     hit_points: String(monster.hit_points),
@@ -377,6 +406,10 @@ export function monsterToDraft(monster: DndMonster): DndMonsterDraft {
     senses: monster.senses ?? "",
     languages: monster.languages ?? "",
     challenge_rating: monster.challenge_rating,
+    species_id: monster.species_id ?? null,
+    species_name: monster.species_name ?? "",
+    backstory: monster.backstory ?? "",
+    vulnerabilities: monster.vulnerabilities ?? "",
     resistances: monster.resistances ?? "",
     immunities: monster.immunities ?? "",
     traits: monster.traits.map(toBlockDraft),
@@ -416,8 +449,8 @@ export function suggestedSkillBonus(draft: DndMonsterDraft, skill: DndSkill): st
 // ── Validation ─────────────────────────────────────────────────────────
 
 /** Étape « Créature ». */
-export function validateMonsterIdentity(draft: DndMonsterDraft): string | null {
-  if (!draft.name.trim()) return "Le nom du monstre est obligatoire.";
+export function validateMonsterIdentity(draft: DndMonsterDraft, kind: DndStatBlockKind = "monster"): string | null {
+  if (!draft.name.trim()) return kind === "npc" ? "Le nom du PNJ est obligatoire." : "Le nom du monstre est obligatoire.";
   return null;
 }
 
@@ -470,8 +503,8 @@ export function validateMonsterTraitsAndActions(draft: DndMonsterDraft): string 
   return validateBlocks(draft.traits, "trait") ?? validateBlocks(draft.actions, "action");
 }
 
-export function validateMonsterDraft(draft: DndMonsterDraft): string | null {
-  return validateMonsterIdentity(draft) ?? validateMonsterProfile(draft) ?? validateMonsterStats(draft) ?? validateMonsterTraitsAndActions(draft);
+export function validateMonsterDraft(draft: DndMonsterDraft, kind: DndStatBlockKind = "monster"): string | null {
+  return validateMonsterIdentity(draft, kind) ?? validateMonsterProfile(draft) ?? validateMonsterStats(draft) ?? validateMonsterTraitsAndActions(draft);
 }
 
 // ── Enregistrement ─────────────────────────────────────────────────────
@@ -502,7 +535,8 @@ export function monsterDraftToPayload(draft: DndMonsterDraft) {
     size: draft.size,
     alignment: draft.alignment,
     armor_class: parseIntInRange(draft.armor_class, 0, ARMOR_CLASS_MAX) ?? 10,
-    armor_class_note: trimOrNull(draft.armor_class_note),
+    card_frame: draft.card_frame,
+    token_frame: draft.token_frame,
     initiative: parseIntInRange(draft.initiative, -SKILL_BONUS_MAX, SKILL_BONUS_MAX) ?? abilityModifier(abilities.DEX),
     hit_points: parseIntInRange(draft.hit_points, 1, HIT_POINTS_MAX) ?? 1,
     hit_dice: trimOrNull(draft.hit_dice),
@@ -513,6 +547,7 @@ export function monsterDraftToPayload(draft: DndMonsterDraft) {
     senses: trimOrNull(draft.senses),
     languages: trimOrNull(draft.languages),
     challenge_rating: draft.challenge_rating,
+    vulnerabilities: trimOrNull(draft.vulnerabilities),
     resistances: trimOrNull(draft.resistances),
     immunities: trimOrNull(draft.immunities),
     traits: cleanBlocks(draft.traits),

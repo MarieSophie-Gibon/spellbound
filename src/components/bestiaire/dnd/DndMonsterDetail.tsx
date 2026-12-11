@@ -1,4 +1,5 @@
-import { Footprints, Heart, Image as ImageIcon, Maximize2, Minimize2, Pencil, Shield, Trash2, Zap, type LucideIcon } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, Footprints, Heart, Image as ImageIcon, Maximize2, Minimize2, Pencil, ScrollText, Shield, Trash2, Zap, type LucideIcon } from "lucide-react";
 import { MagicCard } from "@/components/ui/MagicCard";
 import type { DndTextBlock } from "@/types/dnd/features";
 import type { DndMonster } from "@/types/dnd/monsters";
@@ -20,10 +21,14 @@ interface DndMonsterDetailProps {
   onToggleFullscreen?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
+  /** PNJ : nom de son espèce, affiché avec le type de créature. */
+  speciesName?: string | null;
+  /** PNJ : historique, affiché sous l'illustration et la description. `undefined` = pas de section (monstre). */
+  backstory?: string | null;
 }
 
-/** Fiche complète d'un monstre D&D : illustration, description et bloc de statistiques. */
-export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFullscreen, onEdit, onDelete }: DndMonsterDetailProps) {
+/** Fiche complète d'un monstre ou d'un PNJ D&D : illustration, description et bloc de statistiques. */
+export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFullscreen, onEdit, onDelete, speciesName, backstory }: DndMonsterDetailProps) {
   const canEdit = !readOnly && (onEdit || onDelete);
 
   return (
@@ -39,7 +44,7 @@ export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFull
               </span>
             )}
           </div>
-          <p className="text-[12px] italic text-[#E3CCCD]/70 mt-0.5">{formatMonsterSubtitle(monster)}</p>
+          <p className="text-[12px] italic text-[#E3CCCD]/70 mt-0.5">{formatMonsterSubtitle(monster, speciesName)}</p>
         </div>
         {(onToggleFullscreen || canEdit) && (
           <div className="flex items-center gap-1 shrink-0 bg-[#1E1941]/80 border border-[#E3CCCD]/20 rounded-full px-2 py-1.5 backdrop-blur-md shadow-xl">
@@ -75,7 +80,7 @@ export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFull
         <div className="flex flex-col sm:flex-row gap-3 items-stretch">
           <div className="w-44 h-66 shrink-0 self-center sm:self-start rounded-2xl relative border border-white/10 overflow-hidden">
             {monster.image_url ? (
-              <MagicCard imageUrl={monster.image_url} title={monster.name} size="fluid" className="w-full! h-full!" />
+              <MagicCard imageUrl={monster.image_url} imageFrame={monster.card_frame} title={monster.name} size="fluid" className="w-full! h-full!" />
             ) : (
               <div className="absolute inset-0 flex items-center justify-center bg-black/30">
                 <ImageIcon className="w-10 h-10 text-white/10" />
@@ -98,13 +103,16 @@ export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFull
               <HitPointsGauge hitPoints={monster.hit_points} hitDice={monster.hit_dice} />
 
               <div className="grid grid-cols-3 gap-2">
-                <CombatChip icon={Shield} label="Classe d'armure" value={String(monster.armor_class)} note={monster.armor_class_note} />
+                <CombatChip icon={Shield} label="Classe d'armure" value={String(monster.armor_class)} />
                 <CombatChip icon={Zap} label="Initiative" value={formatInitiative(monster.initiative)} />
                 <CombatChip icon={Footprints} label="Vitesse" value={monster.speed || "—"} />
               </div>
             </div>
           </div>
         </div>
+
+        {/* HISTORIQUE (PNJ) */}
+        {backstory !== undefined && <BackstorySection backstory={backstory} />}
 
         {/* CARACTÉRISTIQUES + AUTRES STATISTIQUES */}
         <div className="border border-dashed border-[#E3CCCD]/25 rounded-2xl p-5 text-[13px] text-white/90 space-y-4">
@@ -147,6 +155,7 @@ export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFull
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2">
             <StatRow label="Compétences" value={formatSkills(monster.skills)} />
+            <StatRow label="Vulnérabilités" value={monster.vulnerabilities} />
             <StatRow label="Résistances" value={monster.resistances} />
             <StatRow label="Immunités" value={monster.immunities} />
             <StatRow label="Sens" value={monster.senses} />
@@ -161,15 +170,13 @@ export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFull
   );
 }
 
-function CombatChip({ icon: Icon, label, value, note }: { icon: LucideIcon; label: string; value: string; note?: string | null }) {
+function CombatChip({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
   return (
     <div className="rounded-xl border border-white/10 bg-[#1E1941]/50 px-2.5 py-2 min-w-0" title={label}>
       <p className="flex items-center gap-1.5 text-[9px] uppercase tracking-widest text-[#E3CCCD]/60">
         <Icon className="w-3 h-3 shrink-0" /> <span className="truncate">{label}</span>
       </p>
-      <p className="font-serif text-lg text-white leading-tight mt-0.5 wrap-break-word">{value}</p>
-      {note && <p className="text-[11px] text-white/45 italic leading-snug">{note}</p>}
-    </div>
+      <p className="font-serif text-lg text-white leading-tight mt-0.5 wrap-break-word">{value}</p>    </div>
   );
 }
 
@@ -222,5 +229,42 @@ function BlockSection({ title, blocks, emptyLabel }: { title: string; blocks: Dn
         </div>
       )}
     </div>
+  );
+}
+
+/** Historique d'un PNJ : chronique repliable, façon page de journal (lettrine, texte serif, filet latéral). */
+function BackstorySection({ backstory }: { backstory: string | null }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <section>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="group w-full flex items-center gap-3 py-1 text-left cursor-pointer"
+      >
+        <span className="shrink-0 w-7 h-7 rounded-full border border-[#E3CCCD]/40 bg-[#E3CCCD]/10 flex items-center justify-center text-[#E3CCCD] group-hover:bg-[#E3CCCD]/20 transition-colors">
+          <ScrollText className="w-3.5 h-3.5" />
+        </span>
+        <span className="font-serif italic text-lg text-[#E3CCCD] tracking-wide">Historique</span>
+        <span className="flex-1 h-px bg-linear-to-r from-[#E3CCCD]/40 to-transparent" />
+        <ChevronDown className={`w-4 h-4 text-[#E3CCCD]/70 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+        <div className="overflow-hidden">
+          <div className="ml-3.5 mt-2 mb-1 border-l border-dashed border-[#E3CCCD]/30 pl-6 pr-2 py-1">
+            {backstory ? (
+              <p className="font-serif text-[14px] text-white/80 leading-relaxed whitespace-pre-wrap first-letter:float-left first-letter:mr-2 first-letter:mt-0.5 first-letter:font-serif first-letter:text-4xl first-letter:leading-none first-letter:text-[#E3CCCD]">
+                {backstory}
+              </p>
+            ) : (
+              <p className="font-serif text-[13px] text-white/40 italic">Aucun historique renseigné.</p>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

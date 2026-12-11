@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Pencil, Trash2, LogOut } from 'lucide-react'
+import { frameImageStyle, type DndImageFrame } from '@/types/dnd/imageFrame'
 
 interface MagicCardProps {
   title?: ReactNode
@@ -12,9 +13,11 @@ interface MagicCardProps {
   onDelete?: (e: React.MouseEvent) => void
   onLeave?: (e: React.MouseEvent) => void
   className?: string
+  /** Cadrage de l'illustration (zoom et décalage) ; sans lui, l'image est centrée et remplit la carte. */
+  imageFrame?: DndImageFrame | null
 }
 
-export function MagicCard({ title, imageUrl, size = 'default', onClick, children, badge, onEdit, onDelete, onLeave, className }: MagicCardProps) {
+export function MagicCard({ title, imageUrl, size = 'default', onClick, children, badge, onEdit, onDelete, onLeave, className, imageFrame }: MagicCardProps) {
   const bgImage = imageUrl || '/default-bg.jpg'
   const isClickable = !!onClick
   const isCompact = size === 'compact'
@@ -39,11 +42,17 @@ export function MagicCard({ title, imageUrl, size = 'default', onClick, children
     >
       {/* Inner clipped layers */}
       <div className="absolute inset-0 rounded-lg overflow-hidden">
-        {/* Layer 1: Background Image */}
-        <div 
-          className={`absolute inset-0 bg-cover bg-center transition-transform duration-700 ${imageHoverClass}`}
-          style={{ backgroundImage: `url('${bgImage}')` }} 
-        />
+        {/* Layer 1: Background Image (cadrée si un cadrage est fourni) */}
+        {imageFrame && imageUrl ? (
+          <div className={`absolute inset-0 transition-transform duration-700 ${imageHoverClass}`}>
+            <img src={imageUrl} alt="" draggable={false} style={frameImageStyle(imageFrame, 'card')} />
+          </div>
+        ) : (
+          <div
+            className={`absolute inset-0 bg-cover bg-center transition-transform duration-700 ${imageHoverClass}`}
+            style={{ backgroundImage: `url('${bgImage}')` }}
+          />
+        )}
         
         {/* Layer 2: Gradient atténué pour mieux révéler l'image */}
         <div className="absolute inset-0" style={softerGradientCard} />
