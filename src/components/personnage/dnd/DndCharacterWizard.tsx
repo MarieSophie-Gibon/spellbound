@@ -18,6 +18,7 @@ import {
   CHARACTER_LANGUAGE_CHOICES,
   DND_ABILITY_METHODS,
   DND_PC_ALIGNMENTS,
+  DND_PERSONALITY_FIELDS,
   DND_RARE_LANGUAGES,
   DND_STANDARD_LANGUAGES,
   POINT_BUY_BUDGET,
@@ -560,7 +561,7 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
             </Field>
           </div>
 
-          <Field label="Description" hint="Apparence, personnalité, manières.">
+          <Field label="Description" hint="Présentation générale du personnage.">
             <textarea value={draft.description} onChange={(e) => update("description", e.target.value)} placeholder="ex: Grand elfe au regard perçant..." className={`${textArea} h-28`} />
           </Field>
 
@@ -574,6 +575,22 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
           >
             <textarea value={draft.backstory} onChange={(e) => update("backstory", e.target.value)} placeholder="ex: Élevé par sa tante, archiviste à..." className={textArea} />
           </Field>
+
+          <div className="space-y-3">
+            <p className="text-[10px] uppercase tracking-[0.15em] text-[#E3CCCD]/70">Personnalité (facultatif, modifiable ensuite sur la fiche)</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-3">
+              {DND_PERSONALITY_FIELDS.map((p) => (
+                <Field key={p.key} label={p.label} className={p.key === "appearance" ? "md:col-span-2" : undefined}>
+                  <textarea
+                    value={draft.personality[p.key]}
+                    onChange={(e) => update("personality", { ...draft.personality, [p.key]: e.target.value })}
+                    placeholder={p.placeholder}
+                    className={`${textArea} h-20`}
+                  />
+                </Field>
+              ))}
+            </div>
+          </div>
 
           <Field label="Illustration" hint="Facultative. Formats image courants, 5 Mo maximum.">
             <DndImagePicker previewUrl={imagePreview} onPick={pickImage} onRemove={imagePreview ? removeImage : undefined} />
@@ -661,6 +678,9 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
             <RecapGrid>
               <RecapField label="Description" value={draft.description.trim()} multiline wide />
               <RecapField label="Passé" value={draft.backstory.trim()} multiline wide />
+              {DND_PERSONALITY_FIELDS.map((p) => (
+                <RecapField key={p.key} label={p.label} value={draft.personality[p.key].trim()} multiline wide />
+              ))}
             </RecapGrid>
           </RecapSection>
         </WizardRecap>

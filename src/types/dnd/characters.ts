@@ -151,6 +151,8 @@ export interface DndCharacter {
   ideals: string | null;
   bonds: string | null;
   flaws: string | null;
+  /** Alliés et organisations. */
+  allies: string | null;
   /** Description physique. */
   appearance: string | null;
   updated_at: string;
@@ -247,6 +249,7 @@ export interface DbCharacterRow {
   ideals?: string | null;
   bonds?: string | null;
   flaws?: string | null;
+  allies?: string | null;
   appearance?: string | null;
   updated_at: string;
 }
@@ -294,6 +297,7 @@ export function rowToCharacter(row: DbCharacterRow): DndCharacter {
     ideals: row.ideals ?? null,
     bonds: row.bonds ?? null,
     flaws: row.flaws ?? null,
+    allies: row.allies ?? null,
     appearance: row.appearance ?? null,
     updated_at: row.updated_at,
   };
@@ -1121,6 +1125,8 @@ export interface DndCharacterDraft {
   hp_temp: number;
   description: string;
   backstory: string;
+  /** Description physique, traits, idéaux, liens, défauts, alliés. */
+  personality: Record<DndPersonalityField, string>;
 }
 
 const emptyScores = (): Record<DndAbility, number | null> => Object.fromEntries(DND_ABILITIES.map((a) => [a, null])) as Record<DndAbility, number | null>;
@@ -1157,6 +1163,7 @@ export function createEmptyCharacterDraft(userId: string | null = null): DndChar
     hp_temp: 0,
     description: "",
     backstory: "",
+    personality: emptyPersonality(),
   };
 }
 
@@ -1194,6 +1201,7 @@ export function characterToDraft(character: DndCharacter): DndCharacterDraft {
     hp_temp: character.hp_temp,
     description: character.description ?? "",
     backstory: character.backstory ?? "",
+    personality: personalityFrom(character),
   };
 }
 
@@ -1248,12 +1256,7 @@ export function draftAsCharacter(draft: DndCharacterDraft, cls: Pick<DndClass, "
     extra_proficiencies: emptyExtraProficiencies(),
     description: draft.description.trim() || null,
     backstory: draft.backstory.trim() || null,
-    // Personnalité : renseignée sur la fiche, jamais enregistrée depuis le brouillon.
-    personality_traits: null,
-    ideals: null,
-    bonds: null,
-    flaws: null,
-    appearance: null,
+    ...personalityPayload(draft.personality),
     updated_at: "",
   };
 }
@@ -1292,6 +1295,12 @@ export function characterDraftToPayload(draft: DndCharacterDraft, ctx: Pick<DndC
     spell_ids: c.spell_ids,
     description: c.description,
     backstory: c.backstory,
+    personality_traits: c.personality_traits,
+    ideals: c.ideals,
+    bonds: c.bonds,
+    flaws: c.flaws,
+    allies: c.allies,
+    appearance: c.appearance,
   };
 }
 
@@ -1597,7 +1606,7 @@ export function longRestPatch(character: Pick<DndCharacter, "resources">) {
 
 /** Textes modifiables en mode édition (les valeurs chiffrées se modifient dans leur bulle). */
 /** Textes de personnalité de l'onglet Histoire. */
-export type DndPersonalityField = "appearance" | "personality_traits" | "ideals" | "bonds" | "flaws";
+export type DndPersonalityField = "appearance" | "personality_traits" | "ideals" | "bonds" | "flaws" | "allies";
 
 export const DND_PERSONALITY_FIELDS: { key: DndPersonalityField; label: string; placeholder: string }[] = [
   { key: "appearance", label: "Description physique", placeholder: "Taille, carrure, visage, cheveux, signes distinctifs, tenue…" },
@@ -1605,7 +1614,21 @@ export const DND_PERSONALITY_FIELDS: { key: DndPersonalityField; label: string; 
   { key: "ideals", label: "Idéaux", placeholder: "Ce en quoi il croit, ce qui le pousse à agir…" },
   { key: "bonds", label: "Liens", placeholder: "Personnes, lieux ou causes auxquels il tient…" },
   { key: "flaws", label: "Défauts", placeholder: "Vices, peurs, faiblesses…" },
+  { key: "allies", label: "Alliés et organisations", placeholder: "Mentor, compagnons, guilde, temple, faction…" },
 ];
+
+const DND_PERSONALITY_KEYS = DND_PERSONALITY_FIELDS.map((p) => p.key);
+
+export const emptyPersonality = (): Record<DndPersonalityField, string> =>
+  Object.fromEntries(DND_PERSONALITY_KEYS.map((k) => [k, ""])) as Record<DndPersonalityField, string>;
+
+function personalityFrom(source: Partial<Record<DndPersonalityField, string | null>>): Record<DndPersonalityField, string> {
+  return Object.fromEntries(DND_PERSONALITY_KEYS.map((k) => [k, source[k] ?? ""])) as Record<DndPersonalityField, string>;
+}
+
+function personalityPayload(texts: Record<DndPersonalityField, string>): Record<DndPersonalityField, string | null> {
+  return Object.fromEntries(DND_PERSONALITY_KEYS.map((k) => [k, texts[k].trim() || null])) as Record<DndPersonalityField, string | null>;
+}
 
 export interface DndSheetEditForm {
   name: string;
@@ -1617,6 +1640,7 @@ export interface DndSheetEditForm {
   ideals: string;
   bonds: string;
   flaws: string;
+  allies: string;
   appearance: string;
   /** Langues en plus du commun, séparées par des virgules. */
   languages: string;
@@ -1631,11 +1655,7 @@ export function sheetEditForm(character: DndCharacter): DndSheetEditForm {
     xp: String(character.xp),
     description: character.description ?? "",
     backstory: character.backstory ?? "",
-    personality_traits: character.personality_traits ?? "",
-    ideals: character.ideals ?? "",
-    bonds: character.bonds ?? "",
-    flaws: character.flaws ?? "",
-    appearance: character.appearance ?? "",
+    ...personalityFrom(character),
     languages: character.languages.filter((l) => l !== COMMON_LANGUAGE).join(", "),
     other_proficiencies: character.extra_proficiencies.other.join(", "),
   };
@@ -1656,11 +1676,7 @@ export function sheetEditPatch(
       xp,
       description: form.description.trim() || null,
       backstory: form.backstory.trim() || null,
-      personality_traits: form.personality_traits.trim() || null,
-      ideals: form.ideals.trim() || null,
-      bonds: form.bonds.trim() || null,
-      flaws: form.flaws.trim() || null,
-      appearance: form.appearance.trim() || null,
+      ...personalityPayload(form),
       languages: splitList(form.languages).filter((l) => l !== COMMON_LANGUAGE),
       extra_proficiencies: { ...character.extra_proficiencies, other: splitList(form.other_proficiencies) },
     },

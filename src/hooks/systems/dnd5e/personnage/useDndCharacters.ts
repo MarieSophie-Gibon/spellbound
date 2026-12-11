@@ -81,6 +81,7 @@ export type DndCharacterSheetPatch = Partial<
     | "ideals"
     | "bonds"
     | "flaws"
+    | "allies"
     | "appearance"
     | "alignment"
     | "base_abilities"

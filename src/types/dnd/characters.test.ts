@@ -6,6 +6,8 @@ import type { DndEquipment } from "@/types/dnd/equipment";
 import type { DndFeature } from "@/types/dnd/features";
 import type { DndSpecies } from "@/types/dnd/species";
 import {
+  characterDraftToPayload,
+  characterToDraft,
   classStandardArray,
   computeArmorClass,
   createEmptyCharacterDraft,
@@ -672,6 +674,7 @@ describe("modification directe de la fiche", () => {
         ideals: "La connaissance",
         bonds: null,
         flaws: null,
+        allies: null,
         appearance: null,
         languages: ["Elfique", "Nain"],
         extra_proficiencies: { skills: ["perception"], expertise: [], saves: ["DEX"], other: ["Outils de voleur", "Luth"] },
@@ -679,6 +682,14 @@ describe("modification directe de la fiche", () => {
     });
     expect(sheetEditPatch(pj, { ...sheetEditForm(pj), name: " " })).toEqual({ error: expect.stringMatching(/nom/) });
     expect(sheetEditPatch(pj, { ...sheetEditForm(pj), xp: "-3" })).toEqual({ error: expect.stringMatching(/PX/) });
+  });
+
+  it("reprend la personnalité dans le brouillon du wizard et l'enregistre", () => {
+    const pj = character({ ideals: "La connaissance", allies: null });
+    const draft = characterToDraft(pj);
+    expect(draft.personality).toMatchObject({ ideals: "La connaissance", allies: "" });
+    draft.personality.allies = " Guilde des scribes ";
+    expect(characterDraftToPayload(draft, ctx)).toMatchObject({ ideals: "La connaissance", allies: "Guilde des scribes", flaws: null });
   });
 
   it("modifie une valeur de base (saisie libre) et propose les bonus de chaque valeur", () => {

@@ -21,6 +21,7 @@ import {
   Smile,
   Star,
   UserRound,
+  Users,
   Shield,
   Sparkles,
   Trash2,
@@ -46,6 +47,7 @@ import type {
   DndCharacterSheet as Sheet,
   DndFeatureSource,
   DndPcAlignment,
+  DndPersonalityField,
   DndSheetEditForm,
   DndSkillLine,
   DndSkillProficiencyLevel,
@@ -100,6 +102,15 @@ const SKILL_LEVELS: { value: DndSkillProficiencyLevel; label: string }[] = [
   { value: "maitrise", label: "Maîtrise" },
   { value: "expertise", label: "Expertise" },
 ];
+
+const PERSONALITY_ICONS: Record<DndPersonalityField, LucideIcon> = {
+  appearance: UserRound,
+  personality_traits: Smile,
+  ideals: Star,
+  bonds: Link2,
+  flaws: Skull,
+  allies: Users,
+};
 
 type SheetTab = "general" | "capacites" | "grimoire" | "inventaire" | "histoire";
 
@@ -859,7 +870,7 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
 
             {/* PERSONNALITÉ */}
             {DND_PERSONALITY_FIELDS.map((p) => (
-              <Panel key={p.key} title={p.label} icon={p.key === "appearance" ? UserRound : p.key === "flaws" ? Skull : p.key === "bonds" ? Link2 : p.key === "ideals" ? Star : Smile}>
+              <Panel key={p.key} title={p.label} icon={PERSONALITY_ICONS[p.key]}>
                 {form ? (
                   <textarea
                     value={form[p.key]}

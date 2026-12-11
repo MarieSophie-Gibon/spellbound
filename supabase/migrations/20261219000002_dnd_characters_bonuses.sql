@@ -12,6 +12,7 @@ alter table public.dnd_characters
   add column if not exists ideals text,
   add column if not exists bonds text,
   add column if not exists flaws text,
+  add column if not exists allies text,
   add column if not exists appearance text;
 
 alter table public.dnd_characters
