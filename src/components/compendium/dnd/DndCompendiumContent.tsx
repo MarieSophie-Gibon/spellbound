@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { BookOpen, Loader2, Plus, Users } from "lucide-react";
-import type { DndCompendiumSection, DndSection } from "@/components/compendium/dnd/DndCompendiumSidebar";
+import { BookOpen, Loader2, Plus, Skull, Users } from "lucide-react";
+import type { DndSection } from "@/components/compendium/dnd/DndCompendiumSidebar";
 import { DndSpellList } from "@/components/compendium/dnd/sorts/DndSpellList";
 import { DndSpellWizard } from "@/components/compendium/dnd/sorts/DndSpellWizard";
 import { DndFeatList } from "@/components/compendium/dnd/dons/DndFeatList";
@@ -32,6 +32,10 @@ import { DndClassDetail } from "@/components/compendium/dnd/classes/DndClassDeta
 import { DndClassWizard } from "@/components/compendium/dnd/classes/DndClassWizard";
 import { DndSubclassWizard } from "@/components/compendium/dnd/classes/DndSubclassWizard";
 import type { DndClass, DndSubclass } from "@/types/dnd/classes";
+import { useDeleteDndMonster, useDndMonsters } from "@/hooks/systems/dnd5e/compendium/useDndMonsters";
+import { DndMonsterDetail } from "@/components/bestiaire/dnd/DndMonsterDetail";
+import { DndMonsterWizard } from "@/components/bestiaire/dnd/DndMonsterWizard";
+import type { DndMonster } from "@/types/dnd/monsters";
 
 interface DndCompendiumContentProps {
   section: DndSection | null;
@@ -40,7 +44,7 @@ interface DndCompendiumContentProps {
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
   /** Création demandée depuis le menu « Peupler… » de la barre latérale. */
-  createSection?: DndCompendiumSection | null;
+  createSection?: DndSection | null;
   onCreateClose?: () => void;
   /** Espèce affichée (choisie dans la barre latérale). */
   selectedSpeciesId?: string | null;
@@ -48,6 +52,11 @@ interface DndCompendiumContentProps {
   /** Classe affichée (choisie dans la barre latérale). */
   selectedClassId?: string | null;
   onSelectClass?: (id: string | null) => void;
+  /** Monstre affiché (choisi dans la barre latérale du bestiaire). */
+  selectedMonsterId?: string | null;
+  onSelectMonster?: (id: string | null) => void;
+  /** Joueur dans une campagne : seuls les monstres du bestiaire général sont visibles. */
+  hideCampaignMonsters?: boolean;
 }
 
 /** Props communes aux sections de la zone principale. */
@@ -76,8 +85,22 @@ export function DndCompendiumContent({
   onSelectSpecies,
   selectedClassId,
   onSelectClass,
+  selectedMonsterId,
+  onSelectMonster,
+  hideCampaignMonsters,
   ...rest
 }: DndCompendiumContentProps) {
+  if (section === "bestiaire") {
+    return (
+      <DndMonstersSection
+        {...rest}
+        createRequested={createSection === "bestiaire"}
+        selectedId={selectedMonsterId}
+        onSelect={onSelectMonster}
+        hideCampaignMonsters={hideCampaignMonsters}
+      />
+    );
+  }
   if (section === "classes") {
     return <DndClassesSection {...rest} createRequested={createSection === "classes"} selectedId={selectedClassId} onSelect={onSelectClass} />;
   }
@@ -95,6 +118,110 @@ export function DndCompendiumContent({
       <h2 className="font-serif text-2xl text-white tracking-widest uppercase mb-3 leading-none">Compendium</h2>
       <p className="text-[13px] text-white/50 font-light max-w-sm">Sélectionnez une catégorie.</p>
     </div>
+  );
+}
+
+// ── Bestiaire ──────────────────────────────────────────────────────────
+
+/** Monstres visibles : sans ceux de la campagne quand un joueur consulte le bestiaire. */
+function visibleMonsters(monsters: DndMonster[] | undefined, hideCampaignMonsters?: boolean): DndMonster[] {
+  const list = monsters ?? [];
+  return hideCampaignMonsters ? list.filter((m) => m.campaign_id === null) : list;
+}
+
+function DndMonstersSection({
+  campaignId,
+  readOnly,
+  isFullscreen,
+  onToggleFullscreen,
+  createRequested,
+  onCreateClose,
+  selectedId,
+  onSelect,
+  hideCampaignMonsters,
+}: SectionProps & { selectedId?: string | null; onSelect?: (id: string | null) => void; hideCampaignMonsters?: boolean }) {
+  const monstersQuery = useDndMonsters(campaignId);
+  const deleteMonster = useDeleteDndMonster();
+  const [wizard, setWizard] = useState<WizardState<DndMonster>>(null);
+  const [toDelete, setToDelete] = useState<DndMonster | null>(null);
+  const openWizard = wizard ?? (createRequested && !readOnly ? "new" : null);
+  const closeWizard = () => {
+    setWizard(null);
+    onCreateClose?.();
+  };
+  const monsters = visibleMonsters(monstersQuery.data, hideCampaignMonsters);
+  const selected = monsters.find((m) => m.id === selectedId) ?? null;
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    try {
+      await deleteMonster.mutateAsync(toDelete.id);
+      if (toDelete.id === selectedId) onSelect?.(null);
+      setToDelete(null);
+    } catch (err) {
+      alert("Erreur lors de la suppression : " + errorMessage(err));
+    }
+  };
+
+  return (
+    <>
+      {selected ? (
+        <DndMonsterDetail
+          key={selected.id}
+          monster={selected}
+          isFullscreen={isFullscreen}
+          readOnly={readOnly}
+          onToggleFullscreen={onToggleFullscreen}
+          onEdit={readOnly ? undefined : () => setWizard(selected)}
+          onDelete={readOnly ? undefined : () => setToDelete(selected)}
+        />
+      ) : (
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+          <Skull className="w-16 h-16 text-[#E3CCCD]/20 mb-6" />
+          <h2 className="font-serif text-2xl text-white tracking-widest uppercase mb-3 leading-none">Bestiaire</h2>
+          {monstersQuery.isLoading ? (
+            <p className="flex items-center gap-2 text-[13px] text-white/50 font-light">
+              <Loader2 className="w-4 h-4 animate-spin" /> Chargement des créatures…
+            </p>
+          ) : monstersQuery.error ? (
+            <p className="text-[13px] text-red-300 max-w-sm">Impossible de charger les créatures : {monstersQuery.error.message}</p>
+          ) : (
+            <p className="text-[13px] text-white/50 font-light max-w-sm">
+              {monsters.length ? "Sélectionnez une créature dans la liste." : "Aucune créature dans le bestiaire."}
+            </p>
+          )}
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => setWizard("new")}
+              className="mt-5 flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3CCCD]/30 bg-[#29206A]/40 text-[12px] text-white hover:bg-white/10 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" /> Ajouter une Créature
+            </button>
+          )}
+        </div>
+      )}
+
+      {openWizard && (
+        <DndMonsterWizard
+          campaignId={campaignId}
+          initialData={openWizard === "new" ? undefined : openWizard}
+          onSuccess={(id) => onSelect?.(id)}
+          onClose={closeWizard}
+        />
+      )}
+
+      {toDelete && (
+        <DeleteConfirmModal
+          name={toDelete.name}
+          title="Supprimer cette créature ?"
+          description={`« ${toDelete.name} » sera définitivement supprimée du bestiaire.`}
+          isDeleting={deleteMonster.isPending}
+          onConfirm={confirmDelete}
+          onCancel={() => setToDelete(null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -656,6 +783,12 @@ function SidebarItemList({
 export function DndSpeciesSidebarList({ campaignId, ...rest }: SidebarListProps) {
   const { data, isLoading } = useDndSpecies(campaignId);
   return <SidebarItemList items={data} isLoading={isLoading} empty="Aucune espèce." {...rest} />;
+}
+
+/** Liste des créatures sous « Créatures » dans la barre latérale du bestiaire. */
+export function DndMonstersSidebarList({ campaignId, hideCampaignMonsters, ...rest }: SidebarListProps & { hideCampaignMonsters?: boolean }) {
+  const { data, isLoading } = useDndMonsters(campaignId);
+  return <SidebarItemList items={visibleMonsters(data, hideCampaignMonsters)} isLoading={isLoading} empty="Aucune créature." {...rest} />;
 }
 
 /** Liste des classes sous « Classes » dans la barre latérale. */

@@ -68,8 +68,8 @@ function CountInput({ value, active, onChange, onFocus, label }: { value: string
   );
 }
 
-/** Liste de blocs titre + description (effets ou options d'une aptitude). */
-function TextBlockList({
+/** Liste de blocs titre + description (effets ou options d'une aptitude, aptitudes et actions d'un monstre). */
+export function TextBlockList({
   blocks,
   onChange,
   heading,

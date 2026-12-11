@@ -26,7 +26,7 @@ import { useIsMobile } from "@/hooks/shared/useIsMobile";
 import { useRevealedMonstres, useToggleRevealedMonstre } from "@/hooks/campaign/useCampaigns";
 import { useCompendiumData } from "@/hooks/systems/cof/compendium/useCompendiumData";
 import { CompendiumSystemSwitcher } from "@/components/systems/CompendiumSystemSwitcher";
-import { DndCompendiumSidebar, type DndCompendiumSection, type DndSection } from "@/components/compendium/dnd/DndCompendiumSidebar";
+import { DndCompendiumSidebar, type DndSection } from "@/components/compendium/dnd/DndCompendiumSidebar";
 import {
   DndBackgroundsSidebarSummary,
   DndCompendiumContent,
@@ -34,6 +34,7 @@ import {
   DndFeatsSidebarSummary,
   DndSpeciesSidebarList,
   DndClassesSidebarList,
+  DndMonstersSidebarList,
   DndSpellsSidebarSummary,
 } from "@/components/compendium/dnd/DndCompendiumContent";
 
@@ -59,9 +60,12 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
   // Section ouverte du compendium D&D 5e (indépendante des sections COF)
   const [dndSection, setDndSection] = useState<DndSection | null>(isBestiaireOnly ? "bestiaire" : "classes");
   // Section dont le wizard de création a été demandé depuis le menu « Peupler… »
-  const [dndCreateSection, setDndCreateSection] = useState<DndCompendiumSection | null>(null);
+  const [dndCreateSection, setDndCreateSection] = useState<DndSection | null>(null);
   const [dndSelectedSpeciesId, setDndSelectedSpeciesId] = useState<string | null>(null);
   const [dndSelectedClassId, setDndSelectedClassId] = useState<string | null>(null);
+  const [dndSelectedMonsterId, setDndSelectedMonsterId] = useState<string | null>(null);
+  // Comme pour le bestiaire COF : un joueur ne voit pas les monstres propres à la campagne.
+  const hideDndCampaignMonsters = !!campaignId && !isOwner;
 
   // Monstres révélés aux joueurs (uniquement dans le contexte d'une campagne)
   const { data: revealedIds = [] } = useRevealedMonstres(campaignId ?? '');
@@ -440,6 +444,14 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
               sorts: <DndSpellsSidebarSummary campaignId={campaignId} />,
               dons: <DndFeatsSidebarSummary campaignId={campaignId} />,
               equipements: <DndEquipmentSidebarSummary campaignId={campaignId} />,
+              bestiaire: (
+                <DndMonstersSidebarList
+                  campaignId={campaignId}
+                  selectedId={dndSelectedMonsterId}
+                  onSelect={setDndSelectedMonsterId}
+                  hideCampaignMonsters={hideDndCampaignMonsters}
+                />
+              ),
             }}
             onCreate={setDndCreateSection}
           />
@@ -578,6 +590,9 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
                 onSelectSpecies={setDndSelectedSpeciesId}
                 selectedClassId={dndSelectedClassId}
                 onSelectClass={setDndSelectedClassId}
+                selectedMonsterId={dndSelectedMonsterId}
+                onSelectMonster={setDndSelectedMonsterId}
+                hideCampaignMonsters={hideDndCampaignMonsters}
               />
             }
           />

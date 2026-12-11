@@ -37,9 +37,9 @@ interface DndCompendiumSidebarProps {
   activeSection?: DndSection | null;
   onSectionChange?: (section: DndSection | null) => void;
   /** Contenu à afficher sous une section à la place du message « Aucun … ». */
-  sectionContent?: Partial<Record<DndCompendiumSection, ReactNode>>;
+  sectionContent?: Partial<Record<DndSection, ReactNode>>;
   /** Appelé par le menu « Peupler… » : ouvre le wizard de la section (si elle en a un). */
-  onCreate?: (section: DndCompendiumSection) => void;
+  onCreate?: (section: DndSection) => void;
 }
 
 function SectionHeader({ label, isOpen, onToggle }: { label: string; isOpen: boolean; onToggle: () => void }) {
@@ -91,7 +91,9 @@ export function DndCompendiumSidebar({
           {isBestiaireMode ? (
             <>
               <SectionHeader label="Créatures" isOpen={activeSection === "bestiaire"} onToggle={() => toggleSection("bestiaire")} />
-              <EmptySection open={activeSection === "bestiaire"} label="Aucune créature." />
+              <EmptySection open={activeSection === "bestiaire"} label="Aucune créature.">
+                {sectionContent?.bestiaire}
+              </EmptySection>
             </>
           ) : (
             DND_COMPENDIUM_SECTIONS.map((section) => (
@@ -111,7 +113,11 @@ export function DndCompendiumSidebar({
           <div className="absolute bottom-27.5 left-4 right-4 bg-[#1E1941]/95 border border-[#E3CCCD]/30 rounded-xl shadow-2xl backdrop-blur-xl overflow-hidden animate-in fade-in slide-in-from-bottom-2 z-50">
             {isBestiaireMode ? (
               <button
-                onClick={() => setShowMenu(false)}
+                onClick={() => {
+                  setShowMenu(false);
+                  setActiveSection("bestiaire");
+                  onCreate?.("bestiaire");
+                }}
                 className="w-full flex items-center gap-3 px-4 py-3 text-[13px] text-white hover:bg-white/10 transition-colors"
               >
                 <BookOpen className="w-4 h-4 text-[#E3CCCD]" /> Ajouter une Créature
