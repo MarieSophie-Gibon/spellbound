@@ -32,7 +32,7 @@ import { isInsideSelectPopup } from "@/lib/selectPopup";
 import { DndFeatureCard } from "@/components/compendium/dnd/DndFeatureViews";
 import { lineInput, textArea, titleInput } from "@/components/compendium/dnd/DndWizardKit";
 import { DndSpellCard } from "@/components/compendium/dnd/sorts/DndSpellCard";
-import { ManageSpellsModal, ResourcesPanel } from "@/components/personnage/dnd/DndCharacterSheetPanels";
+import { ManageSpellsModal, ResourcesPanel, SpellSlotsTracker } from "@/components/personnage/dnd/DndCharacterSheetPanels";
 import { DndInventoryTab } from "@/components/personnage/dnd/DndInventoryTab";
 import { CommitInput, StatBonuses, StatPopover } from "@/components/personnage/dnd/DndStatPopover";
 import { useUpdateDndCharacterTracking, type DndCharacterSheetPatch } from "@/hooks/systems/dnd5e/personnage/useDndCharacters";
@@ -1022,14 +1022,8 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
                 Attaque {formatBonus(sheet.spellcasting.attackBonus)}
                 {sheet.spellcasting.attackSources.length > 0 && <BonusMark />}
               </Badge>
-              {sheet.spellcasting.slots.map((count, i) =>
-                count > 0 ? (
-                  <Badge key={i} tone="violet">
-                    Niv. {i + 1} : {count} empl.
-                  </Badge>
-                ) : null,
-              )}
             </div>
+            <SpellSlotsTracker character={character} cls={cls} slots={sheet.spellcasting.slots} canEdit={canEdit} onPatch={patch} isPending={tracking.isPending} />
             <SpellList title={`Sorts mineurs (${character.cantrip_ids.length}/${sheet.spellcasting.cantrips})`} ids={character.cantrip_ids} spellsById={spellsById} />
             <SpellList title={`Sorts préparés (${character.spell_ids.length}/${sheet.spellcasting.prepared})`} ids={character.spell_ids} spellsById={spellsById} />
           </Panel>

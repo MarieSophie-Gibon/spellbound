@@ -14,6 +14,8 @@ import {
   createEmptyResourceDraft,
   formatResourceFormula,
   longRestPatch,
+  parseSpellSlotsUsed,
+  setSpellSlotsUsed,
   parseResources,
   resourceMax,
   shortRestPatch,
@@ -109,6 +111,7 @@ const magicien: DndClass = {
   resource_short_rest_regain: null,
   is_spellcaster: true,
   spellcasting_ability: "INT",
+  spell_slots_recovery: "repos_long",
   progression_columns: [],
   progression,
   campaign_id: null,
@@ -447,10 +450,31 @@ describe("ressources", () => {
 
   it("récupère les ressources aux repos", () => {
     const short = { ...inspiration, id: "r2", recovery: "repos_court" as const, used: 2 };
-    const pj = character({ resources: [inspiration, short], class_resource_used: 3 });
-    expect(shortRestPatch(pj, barde)).toEqual({ resources: [inspiration, { ...short, used: 0 }], class_resource_used: 2 });
+    const slots = [2, 1, 0, 0, 0, 0, 0, 0, 0];
+    const pj = character({ resources: [inspiration, short], class_resource_used: 3, spell_slots_used: slots });
+    expect(shortRestPatch(pj, barde)).toEqual({ resources: [inspiration, { ...short, used: 0 }], class_resource_used: 2, spell_slots_used: slots });
     expect(shortRestPatch(pj, { ...barde, resource_recovery: "repos_court" }).class_resource_used).toBe(0);
-    expect(longRestPatch(pj)).toEqual({ hp_current: null, hp_temp: 0, resources: [{ ...inspiration, used: 0 }, { ...short, used: 0 }], class_resource_used: 0 });
+    expect(longRestPatch(pj)).toEqual({
+      hp_current: null,
+      hp_temp: 0,
+      resources: [{ ...inspiration, used: 0 }, { ...short, used: 0 }],
+      class_resource_used: 0,
+      spell_slots_used: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    });
+  });
+
+  it("récupère les emplacements de pacte au repos court", () => {
+    const pj = character({ spell_slots_used: [0, 0, 2, 0, 0, 0, 0, 0, 0] });
+    expect(shortRestPatch(pj, { ...barde, spell_slots_recovery: "repos_court" }).spell_slots_used).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  });
+
+  it("coche et décoche les emplacements de sorts", () => {
+    const none = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    expect(setSpellSlotsUsed(none, 2, 1, 3)).toEqual([0, 1, 0, 0, 0, 0, 0, 0, 0]);
+    expect(setSpellSlotsUsed([0, 1, 0, 0, 0, 0, 0, 0, 0], 2, 5, 3)[1]).toBe(3);
+    expect(setSpellSlotsUsed([0, 1, 0, 0, 0, 0, 0, 0, 0], 2, -1, 3)[1]).toBe(0);
+    expect(parseSpellSlotsUsed([1, -2, "x"])).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(parseSpellSlotsUsed(null)).toEqual(none);
   });
 
   it("lit les ressources depuis la base en ignorant les invalides", () => {

@@ -140,6 +140,8 @@ export interface DndCharacter {
   resources: DndCustomResource[];
   /** Points dépensés de la ressource de classe. */
   class_resource_used: number;
+  /** Emplacements de sorts dépensés, niveaux 1 à 9 (toujours 9 valeurs). */
+  spell_slots_used: number[];
   /** Bonus ajoutés par le joueur (objets, aptitudes, effets). */
   bonuses: DndCharacterBonus[];
   /** Maîtrises ajoutées en plus de la classe et de l'historique. */
@@ -235,6 +237,7 @@ export interface DbCharacterRow {
   purse_cp?: number | null;
   resources?: unknown;
   class_resource_used?: number | null;
+  spell_slots_used?: unknown;
   bonuses?: unknown;
   extra_proficiencies?: unknown;
   description: string | null;
@@ -278,6 +281,7 @@ export function rowToCharacter(row: DbCharacterRow): DndCharacter {
     purse_cp: isInt(row.purse_cp) && row.purse_cp >= 0 ? row.purse_cp : null,
     resources: parseResources(row.resources),
     class_resource_used: isInt(row.class_resource_used) && row.class_resource_used > 0 ? row.class_resource_used : 0,
+    spell_slots_used: parseSpellSlotsUsed(row.spell_slots_used),
     bonuses: parseBonuses(row.bonuses),
     extra_proficiencies: parseExtraProficiencies(row.extra_proficiencies),
     description: row.description,
@@ -509,6 +513,20 @@ export interface DndSpellLimits {
   maxSpellLevel: number;
   /** Emplacements des niveaux 1 à 9. */
   slots: number[];
+}
+
+/** Aucun emplacement dépensé. */
+export const emptySpellSlotsUsed = (): number[] => Array(9).fill(0);
+
+/** Emplacements dépensés par niveau (1 à 9), entiers positifs. */
+export function parseSpellSlotsUsed(value: unknown): number[] {
+  const list = Array.isArray(value) ? value : [];
+  return emptySpellSlotsUsed().map((_, i) => (isInt(list[i]) && list[i] > 0 ? list[i] : 0));
+}
+
+/** Coche ou décoche un emplacement : `used` = nombre d'emplacements dépensés à ce niveau (borné au maximum). */
+export function setSpellSlotsUsed(current: number[], level: number, used: number, max: number): number[] {
+  return parseSpellSlotsUsed(current).map((u, i) => (i === level - 1 ? Math.min(Math.max(0, used), max) : u));
 }
 
 export function spellLimits(cls: DndClass | null, level: number): DndSpellLimits | null {
@@ -1235,6 +1253,7 @@ export function draftAsCharacter(draft: DndCharacterDraft, cls: Pick<DndClass, "
     purse_cp: null,
     resources: [],
     class_resource_used: 0,
+    spell_slots_used: emptySpellSlotsUsed(),
     bonuses: [],
     extra_proficiencies: emptyExtraProficiencies(),
     description: draft.description.trim() || null,
@@ -1566,18 +1585,28 @@ export function upsertResource(resources: DndCustomResource[], draft: DndResourc
   return [...resources, { id: newId(), ...base, used: 0 }];
 }
 
-/** Repos court : les ressources « repos court » reviennent ; la ressource de classe selon sa règle. */
-export function shortRestPatch(character: Pick<DndCharacter, "resources" | "class_resource_used">, cls: DndClass | null) {
+/**
+ * Repos court : les ressources « repos court » reviennent ; la ressource de classe selon sa règle ;
+ * les emplacements de sorts si la classe les récupère au repos court (magie de pacte de l'Occultiste).
+ */
+export function shortRestPatch(character: Pick<DndCharacter, "resources" | "class_resource_used" | "spell_slots_used">, cls: DndClass | null) {
   const regain = cls?.resource_recovery === "repos_court" ? Infinity : (cls?.resource_short_rest_regain ?? 0);
   return {
     resources: character.resources.map((r) => (r.recovery === "repos_court" ? { ...r, used: 0 } : r)),
     class_resource_used: Math.max(0, character.class_resource_used - regain),
+    spell_slots_used: cls?.spell_slots_recovery === "repos_court" ? emptySpellSlotsUsed() : character.spell_slots_used,
   };
 }
 
-/** Repos long : PV au maximum, PV temporaires perdus, toutes les ressources reviennent. */
+/** Repos long : PV au maximum, PV temporaires perdus, toutes les ressources et tous les emplacements de sorts reviennent. */
 export function longRestPatch(character: Pick<DndCharacter, "resources">) {
-  return { hp_current: null, hp_temp: 0, resources: character.resources.map((r) => ({ ...r, used: 0 })), class_resource_used: 0 };
+  return {
+    hp_current: null,
+    hp_temp: 0,
+    resources: character.resources.map((r) => ({ ...r, used: 0 })),
+    class_resource_used: 0,
+    spell_slots_used: emptySpellSlotsUsed(),
+  };
 }
 
 // ── Modification directe depuis la fiche ───────────────────────────────
