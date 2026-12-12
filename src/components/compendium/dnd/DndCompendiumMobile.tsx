@@ -9,6 +9,7 @@ import { useDndSpells } from "@/hooks/systems/dnd5e/compendium/useDndSpells";
 import { useDndEquipment } from "@/hooks/systems/dnd5e/compendium/useDndEquipment";
 import { useDndMonsters } from "@/hooks/systems/dnd5e/compendium/useDndMonsters";
 import { groupMonstersByType } from "@/types/dnd/monsters";
+import { useRevealedDndMonsterIds, visibleDndMonsters } from "@/hooks/systems/dnd5e/personnage/useDndReveals";
 
 interface DndCompendiumMobileProps {
   mode: "compendium" | "bestiaire";
@@ -90,6 +91,8 @@ export function DndCompendiumMobile({
   const spells = useDndSpells(campaignId, !isBestiaire);
   const equipment = useDndEquipment(campaignId, !isBestiaire);
   const monsters = useDndMonsters(campaignId, isBestiaire);
+  // Joueur : bestiaire général + monstres de la campagne rencontrés.
+  const revealedMonsterIds = useRevealedDndMonsterIds(campaignId, isBestiaire && !!hideCampaignMonsters).data;
 
   const byQuery = (value: string) => !normalizedQuery || value.toLowerCase().includes(normalizedQuery);
 
@@ -124,7 +127,7 @@ export function DndCompendiumMobile({
   };
 
   const monsterGroups = groupMonstersByType(
-    (monsters.data ?? []).filter((m) => (!hideCampaignMonsters || m.campaign_id === null) && byQuery(m.name)),
+    visibleDndMonsters(monsters.data, hideCampaignMonsters, revealedMonsterIds).filter((m) => byQuery(m.name)),
   );
 
   const toggleMonsterGroup = (type: string) => {

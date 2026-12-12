@@ -4,9 +4,13 @@ import { useScenarioBlocksData } from "@/hooks/scenarios/useScenarioBlocksData";
 import { MagicCard } from "@/components/ui/MagicCard";
 import { PNJWizard } from "@/components/personnage/cof/wizard/PNJWizard";
 import { preserveScroll, resizeTextareaPreserveScroll } from "./textareaScroll";
+import type { RpgSystem } from "@/lib/types/rpgSystem";
+import { useDndNpcs } from "@/hooks/systems/dnd5e/personnage/useDndNpcs";
 
 interface NpcBlockProps {
   campaignId: string;
+  /** D&D 5e : recherche dans les PNJ D&D de la campagne. */
+  campaignSystem?: RpgSystem;
   data: {
     npcId?: string;
     nom?: string;
@@ -27,8 +31,10 @@ function isValidUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
-export function NpcBlock({ campaignId, data, onChange }: NpcBlockProps) {
+export function NpcBlock({ campaignId, campaignSystem, data, onChange }: NpcBlockProps) {
   const scenarioBlocksData = useScenarioBlocksData();
+  const isDnd = campaignSystem === "DND5E";
+  const dndNpcs = useDndNpcs(campaignId, isDnd).data;
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState<PnjResult[]>([]);
   const [showWizard, setShowWizard] = useState(false);
@@ -50,7 +56,7 @@ export function NpcBlock({ campaignId, data, onChange }: NpcBlockProps) {
 
   // Recherche des PNJs dans la base de données
   useEffect(() => {
-    if (data.nom || showWizard || !hasValidCampaignId) {
+    if (isDnd || data.nom || showWizard || !hasValidCampaignId) {
       return;
     }
 
@@ -65,9 +71,21 @@ export function NpcBlock({ campaignId, data, onChange }: NpcBlockProps) {
 
     const debounce = setTimeout(searchPnjs, 300);
     return () => clearTimeout(debounce);
-  }, [searchTerm, data.nom, showWizard, campaignId, hasValidCampaignId, scenarioBlocksData]);
+  }, [isDnd, searchTerm, data.nom, showWizard, campaignId, hasValidCampaignId, scenarioBlocksData]);
 
-  const visibleResults = (data.nom || showWizard || !hasValidCampaignId) ? [] : searchResults;
+  // D&D : filtre en mémoire les PNJ D&D de la campagne.
+  const dndTerm = searchTerm.trim().toLowerCase();
+  const dndResults: PnjResult[] = isDnd
+    ? (dndNpcs ?? [])
+        .filter((n) => !dndTerm || n.name.toLowerCase().includes(dndTerm))
+        .slice(0, 5)
+        .map((n) => ({ id: n.id, name: n.name, image_url: n.image_url }))
+    : [];
+
+  // D&D : fiche du PNJ choisi, pour reprendre le cadrage de son illustration.
+  const dndNpc = isDnd && data.npcId ? dndNpcs?.find((n) => n.id === data.npcId) ?? null : null;
+
+  const visibleResults = (data.nom || showWizard || !hasValidCampaignId) ? [] : isDnd ? dndResults : searchResults;
 
   // Si aucun PNJ n'est défini, on affiche l'interface de recherche/création
   if (!data.nom) {
@@ -107,15 +125,18 @@ export function NpcBlock({ campaignId, data, onChange }: NpcBlockProps) {
                   </button>
                 ))}
                 
-                {/* Option Création à la volée via le Wizard */}
-                <button
+                {/* Option Création à la volée via le Wizard (COF ; en D&D, on crée depuis les personnages) */}
+                {isDnd && visibleResults.length === 0 && (
+                  <div className="p-3 text-[12px] text-white/40 italic">Aucun PNJ trouvé.</div>
+                )}
+                {!isDnd && <button
                   onClick={() => setShowWizard(true)}
                   disabled={!hasValidCampaignId}
                   className="w-full flex items-center gap-2 p-3 text-sm text-violet-300 hover:bg-violet-500/10 hover:text-violet-200 transition-colors bg-black/20 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <UserPlus className="w-4 h-4" />
                   {hasValidCampaignId ? "Créer un nouveau PNJ" : "Campagne invalide (création désactivée)"}
-                </button>
+                </button>}
               </div>
             )}
           </div>
@@ -154,7 +175,8 @@ export function NpcBlock({ campaignId, data, onChange }: NpcBlockProps) {
       {/* GAUCHE : MagicCard avatar */}
       <div className="shrink-0 p-4">
         <MagicCard
-          imageUrl={data.imageUrl}
+          imageUrl={dndNpc?.image_url ?? data.imageUrl}
+          imageFrame={dndNpc?.card_frame}
           title={data.nom}
         />
       </div>

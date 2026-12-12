@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChevronDown, CopyPlus, Crosshair, Maximize2, Minimize2, Minus, Pencil, Plus, Shield, Swords, Wand2, Zap, Heart, X } from "lucide-react";
 import { MagicCard } from "@/components/ui/MagicCard";
 import { RangCard } from "@/components/ui/RangCard";
@@ -8,6 +8,7 @@ import { hasStatOverrides } from "./types";
 import type { Combatant, CombatantStatOverrides, CombatFamilier, ConditionKey, MonsterStatsMap, VoieEntry } from "./types";
 import { CombatantStatsEditor } from "./CombatantStatsEditor";
 import { hasRangContent, normalizeVoieRang } from "@/lib/voieRanks";
+import type { DndImageFrame } from "@/types/dnd/imageFrame";
 
 const VOIE_FILTER_OPTIONS: { key: VoieSection; label: string; activeClass: string }[] = [
     { key: 'action',   label: 'Actions',   activeClass: 'text-[#f4a261] border-[#f4a261]/50 bg-[#f4a261]/10' },
@@ -95,7 +96,7 @@ interface AttackLike {
     dm?: string;
 }
 
-function AttackItem({ attack, variant, isOpen, onToggle }: { attack: AttackLike; variant: "monster" | "default"; isOpen: boolean; onToggle: () => void }) {
+export function AttackItem({ attack, variant, isOpen, onToggle }: { attack: AttackLike; variant: "monster" | "default"; isOpen: boolean; onToggle: () => void }) {
     const nameRef = useRef<HTMLDivElement>(null);
     const dmRef = useRef<HTMLDivElement>(null);
     const canExpand = useIsTruncated([nameRef, dmRef], isOpen, `${attack.attaque_base}|${attack.dm}`);
@@ -127,7 +128,7 @@ interface CapacityLike {
     description?: string;
 }
 
-function CapacityItem({ capacity, isOpen, onToggle }: { capacity: CapacityLike; isOpen: boolean; onToggle: () => void }) {
+export function CapacityItem({ capacity, isOpen, onToggle }: { capacity: CapacityLike; isOpen: boolean; onToggle: () => void }) {
     const nameRef = useRef<HTMLSpanElement>(null);
     const descriptionRef = useRef<HTMLParagraphElement>(null);
     const canExpand = useIsTruncated([nameRef, descriptionRef], isOpen, `${capacity.nom}|${capacity.description}`);
@@ -160,12 +161,148 @@ export function isNpcMonsterModeForCombatant(combatant: Combatant): boolean {
     return hasMonsterAttackData || hasLegacyMonsterDetails;
 }
 
+/**
+ * Colonne portrait d'une carte de combattant (COF comme D&D) : carte illustrée avec le ruban
+ * des PV, tiroir PV + états au clic, et en grand format les stats passées en `expandedStats`.
+ */
+export function CombatantPortrait({
+    combatant,
+    onUpdatePv,
+    onToggleCondition,
+    editOpen,
+    setEditOpen,
+    expandedStats,
+    imageFrame,
+}: {
+    combatant: Combatant;
+    onUpdatePv: (newPv: number) => void;
+    onToggleCondition: (cond: ConditionKey) => void;
+    editOpen: boolean;
+    setEditOpen: (open: boolean | ((v: boolean) => boolean)) => void;
+    expandedStats?: ReactNode;
+    /** Cadrage de l'illustration (fiches D&D). */
+    imageFrame?: DndImageFrame | null;
+}) {
+    const [pvDelta, setPvDelta] = useState<string>("1");
+    const ribbonShape = "polygon(0 0, 100% 0, 100% 75%, 50% 100%, 0 75%)";
+    const instanceMatch = combatant.name.match(/^(.*?) #(\d+)$/);
+    const displayName = instanceMatch ? instanceMatch[1] : combatant.name;
+    const instanceNum = instanceMatch ? instanceMatch[2] : null;
+    return (
+        <div className="relative z-10 p-3 shrink-0" onClick={() => setEditOpen((v) => !v)}>
+            <MagicCard
+                size="compact"
+                title={displayName}
+                imageUrl={combatant.imageUrl || "/default-avatar.png"}
+                imageFrame={combatant.imageUrl ? imageFrame : null}
+                badge={
+                    <div className="inline-flex flex-col drop-shadow-md">
+                        <div className="bg-white/80 px-px pb-px pt-0" style={{ clipPath: ribbonShape }}>
+                            <div className="flex flex-col items-center bg-linear-to-b from-[#151B45] to-[#4456AA] w-6 pt-3 pb-1" style={{ clipPath: ribbonShape }}>
+                                <span className="text-[#E8D4D4] text-xs font-bold leading-none mt-1">{combatant.pv}</span>
+                                {combatant.pvMax && (
+                                    <span className="text-[#E8D4D4]/45 text-[7px] leading-none mt-0.5">{combatant.pvMax}</span>
+                                )}
+                                <Heart className="w-4 h-4 text-[#E8D4D4] fill-[#E8D4D4] mt-1.5" strokeWidth={1.5} />
+                            </div>
+                        </div>
+                    </div>
+                }
+            />
+            {/* Badge numéro d'instance */}
+            {instanceNum && (
+                <div className="absolute top-2 left-2 w-5 h-5 rounded-full bg-black/70 border border-white/25 flex items-center justify-center z-40 pointer-events-none">
+                    <span className="text-[9px] font-bold text-white/75 leading-none">{instanceNum}</span>
+                </div>
+            )}
+
+            {/* Tiroir PV + États */}
+            {editOpen && (
+                <div
+                    className="absolute inset-x-0 bottom-0 rounded-b-xl z-50 flex flex-col animate-in slide-in-from-bottom-2 duration-200 overflow-hidden"
+                    style={{ background: "linear-gradient(135deg, rgba(55,72,175,0.97), rgba(40,52,140,0.98))" }}
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    {/* Délimiteur haut */}
+                    <div className="h-px bg-[#E3CCCD]/30" />
+
+                    <div className="px-3 py-2.5 flex flex-col gap-2">
+                        {/* Bouton fermer */}
+                        <button
+                            onClick={() => setEditOpen(false)}
+                            className="absolute top-2 right-2 text-white/60 hover:text-white transition-colors"
+                        ><X className="w-3 h-3" /></button>
+
+                        {/* PV */}
+                        <div className="space-y-1 pr-4">
+                            <div className="flex items-baseline gap-1">
+                                <span className="text-base font-bold text-white">{combatant.pv}</span>
+                                <span className="text-[9px] text-white/70">/ {combatant.pvMax} PV</span>
+                            </div>
+                            <div className="h-0.5 rounded-full overflow-hidden bg-white/20">
+                                <div className="h-full rounded-full transition-all duration-500" style={{
+                                    width: `${combatant.pvMax > 0 ? Math.max(0, Math.min(100, (combatant.pv / combatant.pvMax) * 100)) : 0}%`,
+                                    background: combatant.pv / combatant.pvMax > 0.5
+                                        ? "#34d399"
+                                        : combatant.pv / combatant.pvMax > 0.25
+                                        ? "#f59e0b"
+                                        : "#f87171",
+                                }} />
+                            </div>
+                            <div className="flex items-center gap-1">
+                                <button
+                                    onClick={() => onUpdatePv(Math.max(0, combatant.pv - Math.max(1, toNumber(pvDelta, 1))))}
+                                    className="flex-1 flex items-center justify-center gap-0.5 py-0.5 rounded text-[9px] text-rose-200 border border-rose-200/40 hover:bg-rose-200/15 transition-colors"
+                                ><Minus className="w-2 h-2" /> Blessure</button>
+                                <input
+                                    type="number" min={1} value={pvDelta}
+                                    onChange={(e) => setPvDelta(e.target.value)}
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="w-7 bg-white/15 border border-white/30 rounded text-center text-[10px] text-white font-bold outline-none py-0.5"
+                                />
+                                <button
+                                    onClick={() => onUpdatePv(Math.min(combatant.pvMax, combatant.pv + Math.max(1, toNumber(pvDelta, 1))))}
+                                    className="flex-1 flex items-center justify-center gap-0.5 py-0.5 rounded text-[9px] text-emerald-200 border border-emerald-200/40 hover:bg-emerald-200/15 transition-colors"
+                                ><Plus className="w-2 h-2" /> Soin</button>
+                            </div>
+                        </div>
+
+                        {/* Délimiteur */}
+                        <div className="h-px bg-white/20" />
+
+                        {/* États */}
+                        <div className="grid grid-cols-2 gap-0.5">
+                            {CONDITION_OPTIONS.map((opt) => {
+                                const active = combatant.conditions.includes(opt.key);
+                                return (
+                                    <button
+                                        key={opt.key}
+                                        onClick={() => onToggleCondition(opt.key)}
+                                        className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium transition-all ${
+                                            active
+                                                ? `${opt.bg} text-white`
+                                                : "text-white/65 hover:text-white"
+                                        }`}
+                                    >
+                                        <span>{opt.icon}</span><span>{opt.label}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {expandedStats}
+        </div>
+    );
+}
+
 export function CombatantCard({ combatant, onUpdatePv, onToggleCondition, onClose, onSummonFamilier, onUpdateStatOverrides, isExpanded = false, onToggleExpanded, onDuplicate }: CombatantCardProps) {
     const [editOpen, setEditOpen] = useState(false);
     const [statsEditorOpen, setStatsEditorOpen] = useState(false);
     const canEditStats = !!onUpdateStatOverrides && combatant.type !== "pj";
     const hasOverrides = hasStatOverrides(combatant.statOverrides);
-    const [pvDelta, setPvDelta] = useState<string>("1");
     const [expandedAttacks, setExpandedAttacks] = useState<Set<number>>(new Set());
     const [voieFilters, setVoieFilters] = useState<Set<VoieSection>>(new Set(['bonus', 'capacite', 'action', 'familier']));
     const toggleVoieFilter = (key: VoieSection) => setVoieFilters(prev => {
@@ -179,10 +316,8 @@ export function CombatantCard({ combatant, onUpdatePv, onToggleCondition, onClos
         return next;
     });
 
-    const ribbonShape = "polygon(0 0, 100% 0, 100% 75%, 50% 100%, 0 75%)";
     const instanceMatch = combatant.name.match(/^(.*?) #(\d+)$/);
     const displayName = instanceMatch ? instanceMatch[1] : combatant.name;
-    const instanceNum = instanceMatch ? instanceMatch[2] : null;
     const isPJ = combatant.type === "pj";
     const isNPC = combatant.type === "npc";
     const isMonster = combatant.type === "monster";
@@ -330,111 +465,13 @@ export function CombatantCard({ combatant, onUpdatePv, onToggleCondition, onClos
                 <div className="absolute inset-1.5 border border-white/8 pointer-events-none z-0" style={{ borderRadius: "calc(1rem - 4px)" }} />
 
                 {/* COL 1 : MagicCard */}
-                <div className="relative z-10 p-3 shrink-0" onClick={() => setEditOpen((v) => !v)}>
-                    <MagicCard
-                        size="compact"
-                        title={displayName}
-                        imageUrl={combatant.imageUrl || "/default-avatar.png"}
-                        badge={
-                            <div className="inline-flex flex-col drop-shadow-md">
-                                <div className="bg-white/80 px-px pb-px pt-0" style={{ clipPath: ribbonShape }}>
-                                    <div className="flex flex-col items-center bg-linear-to-b from-[#151B45] to-[#4456AA] w-6 pt-3 pb-1" style={{ clipPath: ribbonShape }}>
-                                        <span className="text-[#E8D4D4] text-xs font-bold leading-none mt-1">{combatant.pv}</span>
-                                        {combatant.pvMax && (
-                                            <span className="text-[#E8D4D4]/45 text-[7px] leading-none mt-0.5">{combatant.pvMax}</span>
-                                        )}
-                                        <Heart className="w-4 h-4 text-[#E8D4D4] fill-[#E8D4D4] mt-1.5" strokeWidth={1.5} />
-                                    </div>
-                                </div>
-                            </div>
-                        }
-                    />
-                    {/* Badge numéro d'instance */}
-                    {instanceNum && (
-                        <div className="absolute top-2 left-2 w-5 h-5 rounded-full bg-black/70 border border-white/25 flex items-center justify-center z-40 pointer-events-none">
-                            <span className="text-[9px] font-bold text-white/75 leading-none">{instanceNum}</span>
-                        </div>
-                    )}
-
-                    {/* Tiroir PV + États */}
-                    {editOpen && (
-                        <div
-                            className="absolute inset-x-0 bottom-0 rounded-b-xl z-50 flex flex-col animate-in slide-in-from-bottom-2 duration-200 overflow-hidden"
-                            style={{ background: "linear-gradient(135deg, rgba(55,72,175,0.97), rgba(40,52,140,0.98))" }}
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            {/* Délimiteur haut */}
-                            <div className="h-px bg-[#E3CCCD]/30" />
-
-                            <div className="px-3 py-2.5 flex flex-col gap-2">
-                                {/* Bouton fermer */}
-                                <button
-                                    onClick={() => setEditOpen(false)}
-                                    className="absolute top-2 right-2 text-white/60 hover:text-white transition-colors"
-                                ><X className="w-3 h-3" /></button>
-
-                                {/* PV */}
-                                <div className="space-y-1 pr-4">
-                                    <div className="flex items-baseline gap-1">
-                                        <span className="text-base font-bold text-white">{combatant.pv}</span>
-                                        <span className="text-[9px] text-white/70">/ {combatant.pvMax} PV</span>
-                                    </div>
-                                    <div className="h-0.5 rounded-full overflow-hidden bg-white/20">
-                                        <div className="h-full rounded-full transition-all duration-500" style={{
-                                            width: `${combatant.pvMax > 0 ? Math.max(0, Math.min(100, (combatant.pv / combatant.pvMax) * 100)) : 0}%`,
-                                            background: combatant.pv / combatant.pvMax > 0.5
-                                                ? "#34d399"
-                                                : combatant.pv / combatant.pvMax > 0.25
-                                                ? "#f59e0b"
-                                                : "#f87171",
-                                        }} />
-                                    </div>
-                                    <div className="flex items-center gap-1">
-                                        <button
-                                            onClick={() => onUpdatePv(Math.max(0, combatant.pv - Math.max(1, toNumber(pvDelta, 1))))}
-                                            className="flex-1 flex items-center justify-center gap-0.5 py-0.5 rounded text-[9px] text-rose-200 border border-rose-200/40 hover:bg-rose-200/15 transition-colors"
-                                        ><Minus className="w-2 h-2" /> Blessure</button>
-                                        <input
-                                            type="number" min={1} value={pvDelta}
-                                            onChange={(e) => setPvDelta(e.target.value)}
-                                            onClick={(e) => e.stopPropagation()}
-                                            className="w-7 bg-white/15 border border-white/30 rounded text-center text-[10px] text-white font-bold outline-none py-0.5"
-                                        />
-                                        <button
-                                            onClick={() => onUpdatePv(Math.min(combatant.pvMax, combatant.pv + Math.max(1, toNumber(pvDelta, 1))))}
-                                            className="flex-1 flex items-center justify-center gap-0.5 py-0.5 rounded text-[9px] text-emerald-200 border border-emerald-200/40 hover:bg-emerald-200/15 transition-colors"
-                                        ><Plus className="w-2 h-2" /> Soin</button>
-                                    </div>
-                                </div>
-
-                                {/* Délimiteur */}
-                                <div className="h-px bg-white/20" />
-
-                                {/* États */}
-                                <div className="grid grid-cols-2 gap-0.5">
-                                    {CONDITION_OPTIONS.map((opt) => {
-                                        const active = combatant.conditions.includes(opt.key);
-                                        return (
-                                            <button
-                                                key={opt.key}
-                                                onClick={() => onToggleCondition(opt.key)}
-                                                className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium transition-all ${
-                                                    active
-                                                        ? `${opt.bg} text-white`
-                                                        : "text-white/65 hover:text-white"
-                                                }`}
-                                            >
-                                                <span>{opt.icon}</span><span>{opt.label}</span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Grand format : stats sous la carte */}
-                    {isExpanded && (
+                <CombatantPortrait
+                    combatant={combatant}
+                    onUpdatePv={onUpdatePv}
+                    onToggleCondition={onToggleCondition}
+                    editOpen={editOpen}
+                    setEditOpen={setEditOpen}
+                    expandedStats={isExpanded ? (
                         <div className="mt-3 w-48 rounded-xl border border-white/10 bg-black/20 px-2.5 py-2 space-y-2" onClick={(e) => e.stopPropagation()}>
                             <div className="grid grid-cols-5 gap-1">
                                 {quickStats.map((stat, i) => (
@@ -454,8 +491,8 @@ export function CombatantCard({ combatant, onUpdatePv, onToggleCondition, onClos
                                 ))}
                             </div>
                         </div>
-                    )}
-                </div>
+                    ) : null}
+                />
 
                 {!isExpanded && (
                     <>

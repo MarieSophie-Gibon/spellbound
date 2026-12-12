@@ -36,7 +36,9 @@ export function CampaignHome({ campaign }: CampaignProps) {
   // isMJ is true for super admins and campaign managers (primary owner or Co-DM)
   const isMJ = isSuperAdmin || campaign.access_type === 'owner';
   const isPrimaryOwner = !!session?.user?.id && campaign.owner_id === session.user.id;
-  const { data: revealedPnjs } = useRevealedPnjs(campaign.id);
+  // Section « PNJs rencontrés » : COF uniquement (pas en D&D).
+  const isDnd = campaign.system === "DND5E";
+  const { data: revealedPnjs } = useRevealedPnjs(isDnd ? "" : campaign.id);
   const createInvitation = useCreateCampaignInvitation();
   const { data: membres = [], isLoading: membresLoading } = useCampaignMembers(campaign.id);
   const promoteToCoDM = usePromoteToCoDM();
@@ -101,7 +103,7 @@ export function CampaignHome({ campaign }: CampaignProps) {
 
           {/* Liste des personnages joueurs */}
           <div>
-            <PJList campaignId={campaign.id} isMJ={isMJ} />
+            <PJList campaignId={campaign.id} isMJ={isMJ} system={campaign.system} />
           </div>
         </div>
 

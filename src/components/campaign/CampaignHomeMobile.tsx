@@ -20,7 +20,9 @@ export function CampaignHomeMobile({ campaign }: CampaignHomeMobileProps) {
   const { fetchCampaignMembers, fetchVoiesByIds } = useCampaignHomeData();
   const bgImage = campaign.image_url || "/default-bg.jpg";
   const { data: progress } = useCampaignProgress(campaign.id);
-  const { data: revealedPnjs } = useRevealedPnjs(campaign.id);
+  // Section « PNJs rencontrés » : COF uniquement (pas en D&D).
+  const isDnd = campaign.system === "DND5E";
+  const { data: revealedPnjs } = useRevealedPnjs(isDnd ? "" : campaign.id);
   const createInvitation = useCreateCampaignInvitation();
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
@@ -179,7 +181,7 @@ export function CampaignHomeMobile({ campaign }: CampaignHomeMobileProps) {
 
       <section >
         <div className="space-y-2">
-          <PJList campaignId={campaign.id} isMJ={isMJ} />
+          <PJList campaignId={campaign.id} isMJ={isMJ} system={campaign.system} />
         </div>
       </section>
 

@@ -6,38 +6,109 @@ import { Lock, Star, User } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useIsMobile } from '@/hooks/shared/useIsMobile';
+import type { RpgSystem } from '@/lib/types/rpgSystem';
+import { useDndCharacters } from '@/hooks/systems/dnd5e/personnage/useDndCharacters';
+import { useDndSpecies } from '@/hooks/systems/dnd5e/compendium/useDndSpecies';
+import { useDndClasses } from '@/hooks/systems/dnd5e/compendium/useDndClasses';
 
 interface PJListProps {
   campaignId: string;
   isMJ?: boolean;
+  /** Système de la campagne : D&D 5e lit les PJ D&D, sinon les PJ COF. */
+  system?: RpgSystem | null;
 }
 
-export function PJList({ campaignId, isMJ = false }: PJListProps) {
-  const isMobile = useIsMobile();
-  const { fetchPeuples, fetchProfils, fetchPlayers } = useCampaignPjListData();
-  const { data: pjs, isLoading } = usePJs(campaignId);
-  const currentUserId = useAuthStore((s) => s.session?.user?.id);
-  const [peuples, setPeuples] = useState<Peuple[]>([]);
+/** Bannière d'un PJ, quel que soit le système. */
+interface PJEntry {
+  id: string;
+  name: string;
+  image_url: string | null;
+  user_id: string | null;
+  /** Peuple (COF) ou espèce (D&D). */
+  origin: string;
+  /** Profil (COF) ou classe et niveau (D&D). */
+  role: string;
+}
+
+/** Joueurs (pseudos), communs aux deux systèmes. */
+function usePlayers(): CampaignPlayerRef[] {
+  const { fetchPlayers } = useCampaignPjListData();
   const [players, setPlayers] = useState<CampaignPlayerRef[]>([]);
+  useEffect(() => {
+    fetchPlayers().then(setPlayers);
+  }, [fetchPlayers]);
+  return players;
+}
+
+export function PJList({ campaignId, isMJ = false, system }: PJListProps) {
+  return system === 'DND5E'
+    ? <DndPJList campaignId={campaignId} isMJ={isMJ} />
+    : <CofPJList campaignId={campaignId} isMJ={isMJ} />;
+}
+
+function CofPJList({ campaignId, isMJ }: { campaignId: string; isMJ: boolean }) {
+  const { fetchPeuples, fetchProfils } = useCampaignPjListData();
+  const { data: pjs, isLoading } = usePJs(campaignId);
+  const players = usePlayers();
+  const [peuples, setPeuples] = useState<Peuple[]>([]);
   const [profils, setProfils] = useState<CampaignProfilRef[]>([]);
-  
-  const navigate = useNavigate();
 
   useEffect(() => {
     (async () => {
-      const [peuplesData, profilsData, playersData] = await Promise.all([
-        fetchPeuples(),
-        fetchProfils(),
-        fetchPlayers(),
-      ]);
+      const [peuplesData, profilsData] = await Promise.all([fetchPeuples(), fetchProfils()]);
       setPeuples(peuplesData);
       setProfils(profilsData);
-      setPlayers(playersData);
     })();
-  }, [fetchPeuples, fetchProfils, fetchPlayers]);
+  }, [fetchPeuples, fetchProfils]);
+
+  const entries: PJEntry[] = (pjs ?? []).map((pj) => {
+    let profilId = pj.profils_id || pj.stats?.profils_id;
+    if (!profilId && Array.isArray(pj.pathways)) {
+      const voieProfil = pj.pathways.find((v: { type?: string; isProfil?: boolean; profils_id?: string }) => v.type === 'profil' || v.isProfil);
+      if (voieProfil && voieProfil.profils_id) profilId = voieProfil.profils_id;
+    }
+    return {
+      id: pj.id,
+      name: pj.name,
+      image_url: pj.image_url ?? null,
+      user_id: pj.user_id ?? null,
+      origin: peuples.find((p) => p.id === pj.peuple_id)?.nom || 'Inconnu',
+      role: profils.find((pr) => pr.id === profilId)?.nom || 'Profil',
+    };
+  });
+
+  return <PJBannerList entries={entries} players={players} isLoading={isLoading} isMJ={isMJ} />;
+}
+
+function DndPJList({ campaignId, isMJ }: { campaignId: string; isMJ: boolean }) {
+  const { data: characters, isLoading } = useDndCharacters(campaignId);
+  const species = useDndSpecies(campaignId).data ?? [];
+  const classes = useDndClasses(campaignId).data ?? [];
+  const players = usePlayers();
+
+  const entries: PJEntry[] = (characters ?? []).map((c) => {
+    const className = classes.find((cl) => cl.id === c.class_id)?.name;
+    return {
+      id: c.id,
+      name: c.name,
+      image_url: c.image_url,
+      user_id: c.user_id,
+      origin: species.find((sp) => sp.id === c.species_id)?.name || 'Espèce',
+      role: className ? `${className} niv. ${c.level}` : `Niveau ${c.level}`,
+    };
+  });
+
+  return <PJBannerList entries={entries} players={players} isLoading={isLoading} isMJ={isMJ} />;
+}
+
+function PJBannerList({ entries, players, isLoading, isMJ }: { entries: PJEntry[]; players: CampaignPlayerRef[]; isLoading: boolean; isMJ: boolean }) {
+  const isMobile = useIsMobile();
+  const currentUserId = useAuthStore((s) => s.session?.user?.id);
+  const navigate = useNavigate();
+  const pjs = entries;
 
   if (isLoading) return <div className={`${isMobile ? 'text-white/60 text-xs italic px-1 py-2' : 'text-white/60 mt-10 ml-16 text-sm italic'}`}>Chargement des personnages...</div>;
-  if (!pjs?.length) return <div className={`${isMobile ? 'text-white/40 text-xs italic px-1 py-2' : "text-white/40 text-sm italic mt-10 ml-16"}`}>Aucun personnage n'a rejoint la compagne.</div>;
+  if (!pjs.length) return <div className={`${isMobile ? 'text-white/40 text-xs italic px-1 py-2' : "text-white/40 text-sm italic mt-10 ml-16"}`}>Aucun personnage n'a rejoint la campagne.</div>;
 
   const sortedPjs = [...pjs].sort((a, b) => {
     const aOwn = a.user_id === currentUserId;
@@ -51,14 +122,7 @@ export function PJList({ campaignId, isMJ = false }: PJListProps) {
     return (
       <div className="flex flex-col gap-2.5 w-full">
         {sortedPjs.map((pj) => {
-          const peuple = peuples.find((p) => p.id === pj.peuple_id);
 
-          let profilId = pj.profils_id || pj.stats?.profils_id;
-          if (!profilId && Array.isArray(pj.pathways)) {
-            const voieProfil = pj.pathways.find((v: { type?: string; isProfil?: boolean; profils_id?: string }) => v.type === 'profil' || v.isProfil);
-            if (voieProfil && voieProfil.profils_id) profilId = voieProfil.profils_id;
-          }
-          const profil = profils.find((pr) => pr.id === profilId);
 
           const player = players.find((pl) => pl.id === pj.user_id);
           const isOwnPJ = pj.user_id === currentUserId;
@@ -102,9 +166,9 @@ export function PJList({ campaignId, isMJ = false }: PJListProps) {
                     )}
                   </div>
                   <div className="mt-0.5 flex items-center gap-1.5 min-w-0 text-[10px]">
-                    <span className="uppercase tracking-[0.12em] text-[#E3CCCD]/85 truncate">{peuple?.nom || 'Inconnu'}</span>
+                    <span className="uppercase tracking-[0.12em] text-[#E3CCCD]/85 truncate">{pj.origin}</span>
                     <span className="text-white/45">•</span>
-                    <span className="text-white/92 truncate">{profil?.nom || 'Profil'}</span>
+                    <span className="text-white/92 truncate">{pj.role}</span>
                   </div>
                   {player && (
                     <div className="mt-0.5 flex items-center gap-1 text-[10px] text-white/45">
@@ -135,15 +199,8 @@ export function PJList({ campaignId, isMJ = false }: PJListProps) {
       {/* Conteneur des bannières */}
       <div className="flex flex-wrap gap-1">
         {sortedPjs.map((pj) => {
-          const peuple = peuples.find((p) => p.id === pj.peuple_id);
           const player = players.find((pl) => pl.id === pj.user_id);
           
-          let profilId = pj.profils_id || pj.stats?.profils_id;
-          if (!profilId && Array.isArray(pj.pathways)) {
-            const voieProfil = pj.pathways.find((v: { type?: string; isProfil?: boolean; profils_id?: string }) => v.type === 'profil' || v.isProfil);
-            if (voieProfil && voieProfil.profils_id) profilId = voieProfil.profils_id;
-          }
-          const profil = profils.find((pr) => pr.id === profilId);
 
           const isOwnPJ = pj.user_id === currentUserId;
           const canAccess = isMJ || isOwnPJ;
@@ -206,11 +263,11 @@ export function PJList({ campaignId, isMJ = false }: PJListProps) {
                   <div className="w-6 h-px bg-[#E3CCCD]/60 my-1.5 group-hover:w-10 transition-all duration-500" />
                   
                   <span className="text-[10px] uppercase tracking-widest text-[#E3CCCD] truncate w-full text-center drop-shadow-md font-medium">
-                    {peuple?.nom || 'Inconnu'}
+                    {pj.origin}
                   </span>
                   
                   <span className="text-[12px] text-white/90 truncate w-full text-center mt-0.5 drop-shadow-md">
-                    {profil?.nom || 'Profil'}
+                    {pj.role}
                   </span>
 
                   {/* Badge du Joueur */}

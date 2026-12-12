@@ -5,6 +5,12 @@ import { Package, Search, Plus, Minus, Trash2, Loader2, Sword, Shield, Crosshair
 import EquipementWizard from "@/components/compendium/cof/equipement/MagicalItemWizard";
 import { usePJs } from "@/hooks/campaign/usePJs";
 import { resizeTextareaPreserveScroll } from "./textareaScroll";
+import type { RpgSystem } from "@/lib/types/rpgSystem";
+import { useDndEquipment } from "@/hooks/systems/dnd5e/compendium/useDndEquipment";
+import { useUpdateDndCharacterTracking } from "@/hooks/systems/dnd5e/personnage/useDndCharacters";
+import { useDndCombatSources } from "../combat/dnd/dndCombat";
+import { addInventoryItem, startingInventory } from "@/types/dnd/characters";
+import { equipmentKindLabel, formatArmorClass, formatDamage, formatPrice, type DndEquipment } from "@/types/dnd/equipment";
 
 interface LootItem {
     id: string;
@@ -21,6 +27,8 @@ export type EquipementType = "arme_contact" | "arme_distance" | "armure" | "equi
 
 interface LootBlockProps {
     campaignId: string;
+    /** D&D 5e : recherche dans les équipements D&D, envoi dans l'inventaire des PJ D&D. */
+    campaignSystem?: RpgSystem;
     data: {
         text?: string;
         items?: LootItem[];
@@ -42,10 +50,33 @@ const TABLE_LABEL: Record<string, string> = {
     armes_contact: "Contact",
     armes_distance: "Distance",
     armures: "Armure",
+    dnd_equipment: "Équipement",
 };
 
-export function LootBlock({ campaignId, data, isEditing = true, onChange }: LootBlockProps) {
+/** Table des objets D&D dans les données du bloc. */
+const DND_TABLE = "dnd_equipment";
+
+/** Ligne de butin d'un équipement D&D : dégâts pour une arme, CA pour une armure. */
+function dndLootItem(e: DndEquipment): LootItem {
+    const stat = e.kind === "arme" ? formatDamage(e) : e.kind === "armure" ? `CA ${formatArmorClass(e)}` : equipmentKindLabel(e.kind);
+    return {
+        id: e.id,
+        table: DND_TABLE,
+        nom: e.name,
+        quantite: 1,
+        image_url: e.image_url,
+        prix: e.price_cp === null ? null : formatPrice(e.price_cp),
+        stat: stat || equipmentKindLabel(e.kind),
+        description: e.description,
+    };
+}
+
+export function LootBlock({ campaignId, campaignSystem, data, isEditing = true, onChange }: LootBlockProps) {
     const scenarioBlocksData = useScenarioBlocksData();
+    const isDnd = campaignSystem === "DND5E";
+    const dndEquipment = useDndEquipment(campaignId, isDnd).data;
+    const dndSources = useDndCombatSources(campaignId, isDnd);
+    const updateDndCharacter = useUpdateDndCharacterTracking();
     const [searchQuery, setSearchQuery] = useState("");
     const [searchResults, setSearchResults] = useState<LootItem[]>([]);
     const [isSearching, setIsSearching] = useState(false);
@@ -56,12 +87,14 @@ export function LootBlock({ campaignId, data, isEditing = true, onChange }: Loot
     const [assignError, setAssignError] = useState<string | null>(null);
     const assignRef = useRef<HTMLDivElement>(null);
 
-    const { data: pjs } = usePJs(campaignId);
+    const { data: cofPjs } = usePJs(campaignId);
+    const pjs = isDnd ? dndSources.characters.map((c) => ({ id: c.id, name: c.name, image_url: c.image_url })) : cofPjs;
 
     const items = data.items || [];
 
     // Hydrate descriptions manquantes pour les items déjà sauvegardés
     useEffect(() => {
+        if (isDnd) return; // les objets D&D gardent la description copiée à l'ajout
         const hydrate = async () => {
             const descMap = await scenarioBlocksData.fetchLootDescriptions(items);
 
@@ -77,7 +110,7 @@ export function LootBlock({ campaignId, data, isEditing = true, onChange }: Loot
     }, []);
 
     useEffect(() => {
-        if (!searchQuery.trim()) {
+        if (isDnd || !searchQuery.trim()) {
             setSearchResults([]);
             return;
         }
@@ -91,7 +124,27 @@ export function LootBlock({ campaignId, data, isEditing = true, onChange }: Loot
 
         const debounce = setTimeout(search, 300);
         return () => clearTimeout(debounce);
-    }, [searchQuery, campaignId, scenarioBlocksData]);
+    }, [isDnd, searchQuery, campaignId, scenarioBlocksData]);
+
+    // D&D : filtre en mémoire les équipements D&D (globaux + campagne).
+    const dndTerm = searchQuery.trim().toLowerCase();
+    const visibleResults: LootItem[] = !isDnd
+        ? searchResults
+        : dndTerm
+            ? (dndEquipment ?? []).filter((e) => e.name.toLowerCase().includes(dndTerm)).slice(0, 30).map(dndLootItem)
+            : [];
+
+    /** Ajoute l'objet à l'inventaire du PJ D&D (inventaire de départ s'il n'a jamais été modifié). */
+    const assignToDndCharacter = async (item: LootItem, characterId: string) => {
+        const source = dndSources.sourceById("pj", characterId);
+        if (source?.kind !== "pj") throw new Error("Fiche du PJ introuvable.");
+        const { character, ctx } = source;
+        const current = character.inventory ?? startingInventory(character, ctx).items;
+        const equipment = dndEquipment?.find((e) => e.id === item.id) ?? null;
+        const result = addInventoryItem(current, { equipment, name: item.nom, quantity: String(item.quantite) }, () => crypto.randomUUID());
+        if ("error" in result) throw new Error(result.error);
+        await updateDndCharacter.mutateAsync({ id: characterId, patch: { inventory: result.items } });
+    };
 
     // Close PJ picker on outside click
     useEffect(() => {
@@ -109,14 +162,18 @@ export function LootBlock({ campaignId, data, isEditing = true, onChange }: Loot
         setAssigningPjId(pjId);
         setAssignError(null);
         try {
-            await scenarioBlocksData.assignLootItemToPj({
-                pjId,
-                itemType,
-                itemId: item.id,
-                nom: item.nom,
-                description: item.description ?? item.stat ?? "",
-                qte: item.quantite,
-            });
+            if (isDnd) {
+                await assignToDndCharacter(item, pjId);
+            } else {
+                await scenarioBlocksData.assignLootItemToPj({
+                    pjId,
+                    itemType,
+                    itemId: item.id,
+                    nom: item.nom,
+                    description: item.description ?? item.stat ?? "",
+                    qte: item.quantite,
+                });
+            }
         } catch (error: any) {
             setAssignError(error?.message ?? "Erreur inconnue");
             return;
@@ -308,16 +365,16 @@ export function LootBlock({ campaignId, data, isEditing = true, onChange }: Loot
                             type="text"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Chercher une arme, armure, objet..."
+                            placeholder={isDnd ? "Chercher une arme, armure, équipement D&D..." : "Chercher une arme, armure, objet..."}
                             className="w-full bg-white/5 border border-white/10 rounded-xl pl-9 pr-4 py-2.5 text-[13px] text-white outline-none focus:border-amber-400/50 focus:bg-white/10 transition-all placeholder:text-white/30"
                         />
                         {isSearching && <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-amber-400/50" />}
                     </div>
 
                     {/* RÉSULTATS */}
-                    {searchQuery && searchResults.length > 0 && (
+                    {searchQuery && visibleResults.length > 0 && (
                         <div className="absolute top-full mt-1 left-0 w-full bg-[#1b1738] border border-white/10 rounded-xl shadow-2xl z-50 overflow-hidden max-h-60 overflow-y-auto scrollbar-thin scrollbar-thumb-white/10">
-                            {searchResults.map((res, i) => (
+                            {visibleResults.map((res, i) => (
                                 <button
                                     key={i}
                                     onClick={() => addItem(res)}
@@ -329,7 +386,7 @@ export function LootBlock({ campaignId, data, isEditing = true, onChange }: Loot
                                     <div className="flex-1 min-w-0">
                                         <div className="text-[12px] text-white/90 font-medium whitespace-pre-wrap wrap-break-word">{res.nom}</div>
                                         <div className="text-[9px] flex items-center gap-2 mt-0.5 whitespace-pre-wrap wrap-break-word">
-                                            <span className="uppercase tracking-widest text-amber-200/50">{res.table.replace('_', ' ')}</span>
+                                            <span className="uppercase tracking-widest text-amber-200/50">{isDnd ? TABLE_LABEL[res.table] : res.table.replace('_', ' ')}</span>
                                             {res.stat && <span className="text-white/40">{res.stat}</span>}
                                         </div>
                                     </div>
@@ -343,14 +400,14 @@ export function LootBlock({ campaignId, data, isEditing = true, onChange }: Loot
                         </div>
                     )}
 
-                    {/* BOUTONS CRÉATION */}
-                    <div className="flex flex-wrap gap-1.5 pt-2">
+                    {/* BOUTONS CRÉATION (COF ; en D&D, on crée l'objet dans le compendium) */}
+                    {!isDnd && <div className="flex flex-wrap gap-1.5 pt-2">
                         <span className="text-[9px] uppercase tracking-widest text-white/30 w-full flex items-center gap-2 before:h-px before:flex-1 before:bg-white/5 after:h-px after:flex-1 after:bg-white/5">Créer un objet inédit</span>
                         <button onClick={() => setWizardType("equipement")} className="flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-white/5 hover:bg-amber-500/15 text-[11px] text-white/60 hover:text-amber-100 transition-all border border-white/5 hover:border-amber-500/30"><Package className="w-3 h-3" /> Objet</button>
                         <button onClick={() => setWizardType("arme_contact")} className="flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-white/5 hover:bg-amber-500/15 text-[11px] text-white/60 hover:text-amber-100 transition-all border border-white/5 hover:border-amber-500/30"><Sword className="w-3 h-3" /> Contact</button>
                         <button onClick={() => setWizardType("arme_distance")} className="flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-white/5 hover:bg-amber-500/15 text-[11px] text-white/60 hover:text-amber-100 transition-all border border-white/5 hover:border-amber-500/30"><Crosshair className="w-3 h-3" /> Distance</button>
                         <button onClick={() => setWizardType("armure")} className="flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-white/5 hover:bg-amber-500/15 text-[11px] text-white/60 hover:text-amber-100 transition-all border border-white/5 hover:border-amber-500/30"><Shield className="w-3 h-3" /> Armure</button>
-                    </div>
+                    </div>}
                 </div>
                 )}
             </div>

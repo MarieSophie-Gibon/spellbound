@@ -1025,6 +1025,7 @@ export function ChapitreEditor({
           // ses outils d'édition quand isEditing est faux.
           <LootBlock
             campaignId={campaignId}
+            campaignSystem={campaignSystem}
             data={block.data}
             isEditing={isEditing}
             onChange={(newData) => updateBlock(block.id, newData)}
@@ -1045,6 +1046,7 @@ export function ChapitreEditor({
           <div className={!isEditing ? "pointer-events-none" : ""}>
             <NpcBlock
               campaignId={campaignId}
+              campaignSystem={campaignSystem}
               data={block.data}
               onChange={(newData) => updateBlock(block.id, newData)}
             />
@@ -1056,6 +1058,7 @@ export function ChapitreEditor({
           <div className={!isEditing ? "pointer-events-none" : ""}>
             <EnemyBlock
               campaignId={campaignId}
+              campaignSystem={campaignSystem}
               data={block.data}
               onChange={(newData) => updateBlock(block.id, newData)}
               isEditing={isEditing}

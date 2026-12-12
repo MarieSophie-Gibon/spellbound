@@ -10,6 +10,7 @@ import { BookOpen, AlertTriangle, Edit3 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import type { RpgSystem } from "@/lib/types/rpgSystem";
 import { ScenariosSystemSwitcher } from "@/components/systems/ScenariosSystemSwitcher";
+import { revealDndEntities } from "@/hooks/systems/dnd5e/personnage/useDndReveals";
 import { openAppWindow } from "@/lib/appWindow";
 
 interface ScenariosProps {
@@ -138,6 +139,16 @@ export function Scenarios({ campaignId, onBack, campaignSystem }: ScenariosProps
           .map((b) => b?.data?.npcId ?? b?.data?.pnjId)
           .filter((id): id is string => typeof id === "string" && id.length > 0)
       ));
+
+      if (npcIds.length > 0 && campaignSystem === "DND5E") {
+        // D&D : PNJ D&D rencontrés (sans doublon).
+        try {
+          await revealDndEntities("npc", campaignId, npcIds);
+        } catch (error: any) {
+          console.error("Erreur reveal PNJ D&D:", error?.message ?? "Erreur inconnue");
+        }
+        return;
+      }
 
       if (npcIds.length > 0) {
         // On évite d'utiliser upsert(onConflict) ici pour rester compatible même
@@ -462,5 +473,5 @@ export function Scenarios({ campaignId, onBack, campaignSystem }: ScenariosProps
     </>
   );
 
-  return <ScenariosSystemSwitcher system={campaignSystem} cofContent={cofContent} />;
+  return <ScenariosSystemSwitcher system={campaignSystem} cofContent={cofContent} dnd5eContent={cofContent} />;
 }
