@@ -29,6 +29,8 @@ interface CombatMenuProps {
   familierResults: FamilierResult[];
   onAddFamilier: (f: FamilierResult) => void;
   combatantCounts?: Record<string, number>;
+  /** Familiers : COF uniquement. */
+  showFamiliers?: boolean;
 }
 
 export function CombatMenu({
@@ -46,6 +48,7 @@ export function CombatMenu({
   familierResults,
   onAddFamilier,
   combatantCounts = {},
+  showFamiliers = true,
 }: CombatMenuProps) {
   const [submenu, setSubmenu] = useState<"monster" | "npc" | "familier" | null>(null);
   const [familierFilter, setFamilierFilter] = useState("");
@@ -126,6 +129,7 @@ export function CombatMenu({
             <span className="text-xs flex-1 text-left">Ajouter un PNJ</span>
             <ChevronRight className={`w-3.5 h-3.5 transition-transform ${submenu === "npc" ? "rotate-90" : ""}`} />
           </button>
+          {showFamiliers && (
           <button
             onClick={() => { setSubmenu(submenu === "familier" ? null : "familier"); setFamilierFilter(""); }}
             className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors border ${
@@ -138,6 +142,7 @@ export function CombatMenu({
             <span className="text-xs flex-1 text-left">Ajouter un Familier</span>
             <ChevronRight className={`w-3.5 h-3.5 transition-transform ${submenu === "familier" ? "rotate-90" : ""}`} />
           </button>
+          )}
         </div>
       </div>
 

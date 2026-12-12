@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { ArrowLeft, Loader2, Plus, Users, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
+import { ArrowLeft, Eye, EyeOff, Loader2, Plus, Users, X } from "lucide-react";
 import { BookLayout } from "@/components/layout/BookLayout";
 import { PersonnageSidebar } from "@/components/personnage/cof/PersonnageSidebar";
 import { useIsMobile } from "@/hooks/shared/useIsMobile";
@@ -20,12 +21,13 @@ import { useDndSpells } from "@/hooks/systems/dnd5e/compendium/useDndSpells";
 import { useDeleteDndCharacter, useDndCharacters, useSaveDndCharacter } from "@/hooks/systems/dnd5e/personnage/useDndCharacters";
 import { npcSpeciesName, useDeleteDndNpc, useDndNpcs, useSaveDndNpc, type DndNpc } from "@/hooks/systems/dnd5e/personnage/useDndNpcs";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { useRevealedDndNpcIds, useToggleDndReveal } from "@/hooks/systems/dnd5e/personnage/useDndReveals";
 import type { DndCharacter, DndCharacterContext } from "@/types/dnd/characters";
 
 interface DndPersonnagesProps {
   campaignId: string;
   onBack: () => void;
-  /** MJ / co-MJ : gère tous les PJ et les PNJ (pas encore de révélation des PNJ aux joueurs en D&D). */
+  /** MJ / co-MJ : gère tous les PJ et les PNJ ; les joueurs ne voient que les PNJ rencontrés (révélés). */
   isMJ: boolean;
 }
 
@@ -36,13 +38,18 @@ type Selection = { kind: Section; id: string } | null;
 export function DndPersonnages({ campaignId, onBack, isMJ }: DndPersonnagesProps) {
   const currentUserId = useAuthStore((s) => s.session?.user?.id) ?? null;
   const isMobile = useIsMobile();
+  // PJ demandé par l'URL (bannière du tableau de bord de la campagne).
+  const [searchParams] = useSearchParams();
+  const initialPjId = searchParams.get("pjId");
   // Mobile : liste des personnages, ou fiche ouverte par-dessus (comme les personnages COF).
-  const [mobileView, setMobileView] = useState<"list" | "detail">("list");
+  const [mobileView, setMobileView] = useState<"list" | "detail">(initialPjId ? "detail" : "list");
 
   const charactersQuery = useDndCharacters(campaignId);
   const saveCharacter = useSaveDndCharacter(campaignId);
   const deleteCharacter = useDeleteDndCharacter();
-  const npcsQuery = useDndNpcs(campaignId, isMJ);
+  const npcsQuery = useDndNpcs(campaignId);
+  const revealedNpcIds = useRevealedDndNpcIds(campaignId).data;
+  const toggleNpcReveal = useToggleDndReveal("npc");
   const saveNpc = useSaveDndNpc(campaignId);
   const deleteNpc = useDeleteDndNpc();
   const membersQuery = useCampaignMembers(campaignId);
@@ -56,7 +63,7 @@ export function DndPersonnages({ campaignId, onBack, isMJ }: DndPersonnagesProps
   const featsQuery = useDndFeats(campaignId);
 
   const [openSection, setOpenSection] = useState<Section | null>("pj");
-  const [selection, setSelection] = useState<Selection>(null);
+  const [selection, setSelection] = useState<Selection>(initialPjId ? { kind: "pj", id: initialPjId } : null);
   const [npcWizard, setNpcWizard] = useState<null | "new" | DndNpc>(null);
   const [pcWizard, setPcWizard] = useState<null | "new" | DndCharacter>(null);
   const [levelingUp, setLevelingUp] = useState<DndCharacter | null>(null);
@@ -65,7 +72,9 @@ export function DndPersonnages({ campaignId, onBack, isMJ }: DndPersonnagesProps
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const characters = charactersQuery.data ?? [];
-  const npcs = isMJ ? (npcsQuery.data ?? []) : [];
+  // Joueurs : seulement les PNJ rencontrés (révélés par le MJ ou par un chapitre réalisé).
+  const npcs = isMJ ? (npcsQuery.data ?? []) : (npcsQuery.data ?? []).filter((n) => !!revealedNpcIds?.has(n.id));
+  const isNpcRevealed = (id: string) => !!revealedNpcIds?.has(id);
   const species = speciesQuery.data ?? [];
   const compendium: DndCharacterCompendium = {
     classes: classesQuery.data ?? [],
@@ -125,7 +134,7 @@ export function DndPersonnages({ campaignId, onBack, isMJ }: DndPersonnagesProps
   // Un joueur peut avoir plusieurs PJ (ex. son premier personnage est mort).
   const canCreatePc = isMJ || !!currentUserId;
 
-  const listButton = (id: string, kind: Section, label: string, meta?: string) => {
+  const listButton = (id: string, kind: Section, label: string, meta?: ReactNode) => {
     const isSelected = selection?.kind === kind && selection.id === id;
     return (
       <button
@@ -138,7 +147,7 @@ export function DndPersonnages({ campaignId, onBack, isMJ }: DndPersonnagesProps
       >
         <div className={`w-1 h-1 shrink-0 rounded-full ${isSelected ? "bg-[#E3CCCD]" : "bg-[#E3CCCD]/30"}`} />
         <span className="wrap-break-word min-w-0 flex-1">{label}</span>
-        {meta && <span className="text-[10px] text-white/35 shrink-0">{meta}</span>}
+        {meta && <span className="text-[10px] text-white/35 shrink-0 flex items-center">{meta}</span>}
       </button>
     );
   };
@@ -164,16 +173,21 @@ export function DndPersonnages({ campaignId, onBack, isMJ }: DndPersonnagesProps
         <SectionHeader label={`PNJ${npcs.length ? ` (${npcs.length})` : ""}`} isOpen={openSection === "pnj"} onToggle={() => toggle("pnj")} />
         <SectionPanel open={openSection === "pnj"}>
           <div className="mt-1 space-y-0.5 ml-2 border-l border-[#E3CCCD]/20 pl-2 mb-1">
-            {!isMJ ? (
-              <div className="text-[11px] text-white/30 italic py-1.5 px-2">Aucun PNJ révélé.</div>
-            ) : npcsQuery.isLoading ? (
+            {npcsQuery.isLoading ? (
               <div className="flex items-center gap-2 py-1.5 px-2 text-white/40 text-[11px]">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" /> Chargement...
               </div>
             ) : npcs.length === 0 ? (
-              <div className="text-[11px] text-white/30 italic py-1.5 px-2">Aucun PNJ.</div>
+              <div className="text-[11px] text-white/30 italic py-1.5 px-2">{isMJ ? "Aucun PNJ." : "Aucun PNJ rencontré."}</div>
             ) : (
-              npcs.map((npc) => listButton(npc.id, "pnj", npc.name))
+              npcs.map((npc) =>
+                listButton(
+                  npc.id,
+                  "pnj",
+                  npc.name,
+                  isMJ ? isNpcRevealed(npc.id) ? <Eye className="w-3 h-3 text-emerald-400/70" /> : <EyeOff className="w-3 h-3 text-white/20" /> : undefined,
+                ),
+              )
             )}
           </div>
         </SectionPanel>
@@ -240,6 +254,14 @@ export function DndPersonnages({ campaignId, onBack, isMJ }: DndPersonnagesProps
           onToggleFullscreen={() => setIsFullscreen((f) => !f)}
           onEdit={canManageNpcs ? () => setNpcWizard(selectedNpc) : undefined}
           onDelete={canManageNpcs ? () => setNpcToDelete(selectedNpc) : undefined}
+          reveal={
+            isMJ
+              ? {
+                  isRevealed: isNpcRevealed(selectedNpc.id),
+                  onToggle: () => toggleNpcReveal.mutate({ campaignId, id: selectedNpc.id, isRevealed: isNpcRevealed(selectedNpc.id) }),
+                }
+              : undefined
+          }
         />
       ) : (
         <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
@@ -290,7 +312,7 @@ export function DndPersonnages({ campaignId, onBack, isMJ }: DndPersonnagesProps
                 <PersonnageSidebar
                   pjs={characters.map((c) => ({ id: c.id, name: c.name, image_url: c.image_url, stats: null }))}
                   pnjs={npcs.map((n) => ({ id: n.id, name: n.name, image_url: n.image_url, stats: null }))}
-                  isLoading={charactersQuery.isLoading || (isMJ && npcsQuery.isLoading)}
+                  isLoading={charactersQuery.isLoading || npcsQuery.isLoading}
                   selectedId={selection?.id ?? null}
                   mobileSummary
                   defaultOpenSection={selection?.kind ?? "pj"}

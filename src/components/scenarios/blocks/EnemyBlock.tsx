@@ -5,6 +5,11 @@ import { MagicCard } from "@/components/ui/MagicCard";
 import { PNJWizard } from "@/components/personnage/cof/wizard/PNJWizard";
 import { MonsterWizard } from "@/components/bestiaire/cof/MonsterWizard";
 import type { PersistedCombatState } from "../combat/types";
+import type { RpgSystem } from "@/lib/types/rpgSystem";
+import { useDndMonsters } from "@/hooks/systems/dnd5e/compendium/useDndMonsters";
+import { useDndNpcs } from "@/hooks/systems/dnd5e/personnage/useDndNpcs";
+import { creatureTypeLabel } from "@/types/dnd/species";
+import { DND_ABILITIES, abilityModifier, formatBonus, formatChallengeRating } from "@/types/dnd/monsters";
 import { resizeTextareaPreserveScroll } from "./textareaScroll";
 
 function createEmptyCombatPrep(): PersistedCombatState {
@@ -23,6 +28,8 @@ function createEmptyCombatPrep(): PersistedCombatState {
 
 interface EnemyBlockProps {
     campaignId: string;
+    /** D&D 5e : recherche dans le bestiaire et les PNJ D&D. */
+    campaignSystem?: RpgSystem;
     data: {
         entityId?: string;
         entityType?: 'monster' | 'npc';
@@ -74,8 +81,11 @@ function isValidUuid(value: string): boolean {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
-export function EnemyBlock({ campaignId, data, onChange, isEditing = true, onOpenCombatDashboard }: EnemyBlockProps) {
+export function EnemyBlock({ campaignId, campaignSystem, data, onChange, isEditing = true, onOpenCombatDashboard }: EnemyBlockProps) {
     const scenarioBlocksData = useScenarioBlocksData();
+    const isDnd = campaignSystem === "DND5E";
+    const dndMonsters = useDndMonsters(campaignId, isDnd).data;
+    const dndNpcs = useDndNpcs(campaignId, isDnd).data;
     const [searchType, setSearchType] = useState<'monster' | 'npc'>('monster');
     const [searchTerm, setSearchTerm] = useState("");
     const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -98,7 +108,7 @@ export function EnemyBlock({ campaignId, data, onChange, isEditing = true, onOpe
 
     // Recherche dans la base de données (Monstres ou PNJs)
     useEffect(() => {
-        if (data.nom || showNpcWizard || showMonsterWizard || !hasValidCampaignId) {
+        if (isDnd || data.nom || showNpcWizard || showMonsterWizard || !hasValidCampaignId) {
             return;
         }
 
@@ -118,13 +128,25 @@ export function EnemyBlock({ campaignId, data, onChange, isEditing = true, onOpe
 
         const debounce = setTimeout(fetchResults, 300);
         return () => clearTimeout(debounce);
-    }, [searchTerm, searchType, data.nom, showNpcWizard, showMonsterWizard, campaignId, hasValidCampaignId, scenarioBlocksData]);
+    }, [isDnd, searchTerm, searchType, data.nom, showNpcWizard, showMonsterWizard, campaignId, hasValidCampaignId, scenarioBlocksData]);
 
-    const visibleResults = (data.nom || showNpcWizard || showMonsterWizard || !hasValidCampaignId) ? [] : searchResults;
+    // D&D : recherche dans les listes déjà chargées (bestiaire D&D, PNJ D&D de la campagne).
+    const dndTerm = searchTerm.trim().toLowerCase();
+    const dndResults: SearchResult[] = isDnd
+        ? (searchType === 'monster' ? (dndMonsters ?? []) : (dndNpcs ?? []))
+            .filter((m) => !dndTerm || m.name.toLowerCase().includes(dndTerm))
+            .slice(0, 50)
+            .map((m) => ({ id: m.id, name: m.name, image_url: m.image_url, type_creature: creatureTypeLabel(m.creature_type), nc: formatChallengeRating(m.challenge_rating) }))
+        : [];
+    const dndEntity = isDnd && data.entityId
+        ? (data.entityType === 'npc' ? dndNpcs : dndMonsters)?.find((m) => m.id === data.entityId) ?? null
+        : null;
+
+    const visibleResults = (data.nom || showNpcWizard || showMonsterWizard || !hasValidCampaignId) ? [] : isDnd ? dndResults : searchResults;
 
     useEffect(() => {
         const entityId = data.entityId;
-        if (data.entityType !== 'monster' || !entityId) return;
+        if (isDnd || data.entityType !== 'monster' || !entityId) return;
 
         let isCancelled = false;
 
@@ -143,11 +165,11 @@ export function EnemyBlock({ campaignId, data, onChange, isEditing = true, onOpe
         return () => {
             isCancelled = true;
         };
-    }, [data.entityType, data.entityId, scenarioBlocksData]);
+    }, [isDnd, data.entityType, data.entityId, scenarioBlocksData]);
 
     useEffect(() => {
         const entityId = data.entityId;
-        if (data.entityType !== 'npc' || !entityId) return;
+        if (isDnd || data.entityType !== 'npc' || !entityId) return;
 
         let isCancelled = false;
 
@@ -166,7 +188,7 @@ export function EnemyBlock({ campaignId, data, onChange, isEditing = true, onOpe
         return () => {
             isCancelled = true;
         };
-    }, [data.entityType, data.entityId, scenarioBlocksData]);
+    }, [isDnd, data.entityType, data.entityId, scenarioBlocksData]);
 
     const statOrder = ['FOR', 'CON', 'AGI', 'PER', 'INT', 'VOL', 'CHA'];
     const statRows = statOrder
@@ -240,15 +262,15 @@ export function EnemyBlock({ campaignId, data, onChange, isEditing = true, onOpe
                                             {searchType === 'monster' && (entity.type_creature || entity.nc) && (
                                                 <div className="text-[11px] text-white/45 whitespace-pre-wrap wrap-break-word">
                                                     {entity.type_creature || 'Créature'}
-                                                    {entity.nc ? ` • NC ${entity.nc}` : ''}
+                                                    {entity.nc ? ` • ${isDnd ? 'FP' : 'NC'} ${entity.nc}` : ''}
                                                 </div>
                                             )}
                                         </div>
                                     </button>
                                 ))}
 
-                                {/* Option Création via Wizard */}
-                                <button
+                                {/* Option Création via Wizard (COF ; en D&D, on crée depuis le bestiaire ou les personnages) */}
+                                {!isDnd && <button
                                     onClick={() => searchType === 'npc' ? setShowNpcWizard(true) : setShowMonsterWizard(true)}
                                     disabled={!hasValidCampaignId}
                                     className="w-full flex items-center gap-2 p-3 text-sm text-red-300 hover:bg-red-500/10 hover:text-red-200 transition-colors bg-black/20 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -257,7 +279,10 @@ export function EnemyBlock({ campaignId, data, onChange, isEditing = true, onOpe
                                     {hasValidCampaignId
                                         ? `Créer un nouveau ${searchType === 'monster' ? 'monstre' : 'PNJ'}`
                                         : "Campagne invalide (création désactivée)"}
-                                </button>
+                                </button>}
+                                {isDnd && visibleResults.length === 0 && (
+                                    <div className="p-3 text-[12px] text-white/40 italic">Aucun résultat.</div>
+                                )}
                             </div>
                         )}
                     </div>
@@ -317,7 +342,8 @@ export function EnemyBlock({ campaignId, data, onChange, isEditing = true, onOpe
                 {/* GAUCHE : MagicCard avatar */}
                 <div className="shrink-0 p-4">
                     <MagicCard
-                        imageUrl={data.imageUrl}
+                        imageUrl={dndEntity?.image_url ?? data.imageUrl}
+                        imageFrame={dndEntity?.card_frame}
                         title={data.nom}
                     />
                 </div>
@@ -380,7 +406,41 @@ export function EnemyBlock({ campaignId, data, onChange, isEditing = true, onOpe
                         </div>
                         <div className="flex-1">
                             <h4 className="text-[11px] uppercase tracking-widest text-white/50 mb-1.5">Rappels & Stats clés</h4>
-                            {data.entityType === 'monster' && monsterDetails && (
+                            {dndEntity && (
+                                <div className="mb-3 p-2.5 rounded-lg border border-white/10 bg-black/25 text-[12px] text-white/75 space-y-2">
+                                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-white/80">
+                                        <span><span className="text-white/45">PV</span> {dndEntity.hit_points}</span>
+                                        <span><span className="text-white/45">CA</span> {dndEntity.armor_class}</span>
+                                        <span><span className="text-white/45">INIT</span> {formatBonus(dndEntity.initiative)}</span>
+                                        <span><span className="text-white/45">FP</span> {formatChallengeRating(dndEntity.challenge_rating)}</span>
+                                    </div>
+                                    <div>
+                                        <div className="text-[10px] uppercase tracking-wider text-white/45 mb-1">Caractéristiques</div>
+                                        <div className="flex flex-wrap gap-x-3 gap-y-1">
+                                            {DND_ABILITIES.map((a) => (
+                                                <span key={a.value}>{a.label} {formatBonus(abilityModifier(dndEntity.abilities[a.value]))}</span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    {dndEntity.actions.length > 0 && (
+                                        <div>
+                                            <div className="text-[10px] uppercase tracking-wider text-white/45 mb-1">Actions</div>
+                                            <div className="space-y-0.5">
+                                                {dndEntity.actions.map((a, i) => <div key={i} className="text-white/75">{a.title}</div>)}
+                                            </div>
+                                        </div>
+                                    )}
+                                    {dndEntity.traits.length > 0 && (
+                                        <div>
+                                            <div className="text-[10px] uppercase tracking-wider text-white/45 mb-1">Traits</div>
+                                            <div className="space-y-0.5">
+                                                {dndEntity.traits.map((t, i) => <div key={i} className="text-white/75">{t.title}</div>)}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                            {!isDnd && data.entityType === 'monster' && monsterDetails && (
                                 <div className="mb-3 p-2.5 rounded-lg border border-white/10 bg-black/25 text-[12px] text-white/75 space-y-2">
                                     {(pbValue !== undefined || monsterDetails.combat?.defense !== undefined || monsterDetails.combat?.initiative !== undefined) && (
                                         <div className="flex flex-wrap gap-x-3 gap-y-1 text-white/80">
@@ -430,7 +490,7 @@ export function EnemyBlock({ campaignId, data, onChange, isEditing = true, onOpe
                                     )}
                                 </div>
                             )}
-                            {data.entityType === 'npc' && pnjDetails?.stats && (
+                            {!isDnd && data.entityType === 'npc' && pnjDetails?.stats && (
                                 <div className="mb-3 p-2.5 rounded-lg border border-white/10 bg-black/25 text-[12px] text-white/75 space-y-2">
                                     <div className="flex flex-wrap gap-x-3 gap-y-1 text-white/80">
                                         {pnjDetails.stats.pv_max !== undefined && <span><span className="text-white/45">PV</span> {pnjDetails.stats.pv_max}</span>}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, Footprints, Heart, Image as ImageIcon, Maximize2, Minimize2, Pencil, ScrollText, Shield, Trash2, Zap, type LucideIcon } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, Footprints, Heart, Image as ImageIcon, Maximize2, Minimize2, Pencil, ScrollText, Shield, Trash2, Zap, type LucideIcon } from "lucide-react";
 import { MagicCard } from "@/components/ui/MagicCard";
 import type { DndTextBlock } from "@/types/dnd/features";
 import type { DndMonster } from "@/types/dnd/monsters";
@@ -25,10 +25,12 @@ interface DndMonsterDetailProps {
   speciesName?: string | null;
   /** PNJ : historique, affiché sous l'illustration et la description. `undefined` = pas de section (monstre). */
   backstory?: string | null;
+  /** MJ : révéler la créature aux joueurs (rencontrée) ou la masquer. */
+  reveal?: { isRevealed: boolean; onToggle: () => void };
 }
 
 /** Fiche complète d'un monstre ou d'un PNJ D&D : illustration, description et bloc de statistiques. */
-export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFullscreen, onEdit, onDelete, speciesName, backstory }: DndMonsterDetailProps) {
+export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFullscreen, onEdit, onDelete, speciesName, backstory, reveal }: DndMonsterDetailProps) {
   const canEdit = !readOnly && (onEdit || onDelete);
 
   return (
@@ -46,7 +48,7 @@ export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFull
           </div>
           <p className="text-[12px] italic text-[#E3CCCD]/70 mt-0.5">{formatMonsterSubtitle(monster, speciesName)}</p>
         </div>
-        {(onToggleFullscreen || canEdit) && (
+        {(onToggleFullscreen || canEdit || reveal) && (
           <div className="flex items-center gap-1 shrink-0 bg-[#1E1941]/80 border border-[#E3CCCD]/20 rounded-full px-2 py-1.5 backdrop-blur-md shadow-xl">
             {onToggleFullscreen && (
               <button
@@ -55,6 +57,18 @@ export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFull
                 className="hidden md:block p-1.5 text-white/60 hover:text-white hover:bg-white/10 rounded-full transition-colors"
               >
                 {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+            )}
+            {reveal && (
+              <button
+                onClick={reveal.onToggle}
+                title={reveal.isRevealed ? "Masquer aux joueurs" : "Révéler aux joueurs"}
+                aria-label={reveal.isRevealed ? "Masquer aux joueurs" : "Révéler aux joueurs"}
+                className={`p-1.5 rounded-full transition-colors ${
+                  reveal.isRevealed ? "text-emerald-400 hover:text-emerald-300 hover:bg-emerald-400/10" : "text-white/40 hover:text-white hover:bg-white/10"
+                }`}
+              >
+                {reveal.isRevealed ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
               </button>
             )}
             {!readOnly && onEdit && (

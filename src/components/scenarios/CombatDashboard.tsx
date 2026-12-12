@@ -32,6 +32,8 @@ import { parseVisionMeters } from "./combat/visionMath";
 import { CombatTabButton } from "./combat/CombatTabButton";
 import { CombatantRow } from "./combat/CombatantRow";
 import { CombatantCard } from "./combat/CombatantCard";
+import { DndCombatantCard } from "./combat/dnd/DndCombatantCard";
+import { buildDndCombatant, refreshDndCombatant, useDndCombatSources } from "./combat/dnd/dndCombat";
 import { CombatMenu } from "./combat/CombatMenu";
 import { BattleMap } from "./combat/BattleMap";
 import { CombatTopActions } from "./combat/CombatTopActions";
@@ -111,6 +113,9 @@ const COMBAT_STATE_PERSIST_INTERVAL_MS = 5000;
 
 export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBackToScenario, sessionRole = "MJ" }: CombatDashboardProps) {
   const combatData = useCombatDashboardData();
+  // D&D 5e : combattants tirés des PJ, monstres et PNJ D&D ; même dashboard, cartes D&D.
+  const isDnd = campaignSystem === "DND5E";
+  const dndSources = useDndCombatSources(campaignId, isDnd);
   const { openPopup } = useGrimoirePopup();
   const [combatants, setCombatants] = useState<Combatant[]>([]);
   const [activeCombatantId, setActiveCombatantId] = useState<string | null>(null);
@@ -389,6 +394,7 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
   // Rafra\u00eechit en direct l'apparence (image, cadrage du jeton) des combattants d\u00e9j\u00e0
   // plac\u00e9s quand leur fiche bestiaire/pnj est \u00e9dit\u00e9e pendant que le combat est en cours.
   useEffect(() => {
+    if (isDnd) return;
     const unsubscribe = combatData.subscribeCombatantSourceUpdates(
       campaignId,
       (row) => {
@@ -426,7 +432,7 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
     );
 
     return unsubscribe;
-  }, [campaignId, combatData]);
+  }, [campaignId, combatData, isDnd]);
 
   const persistCombatState = useCallback(async (payload: PersistedCombatState) => {
     await combatData.updateChapitreCombatState(chapitreId, payload);
@@ -812,7 +818,7 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
     [combatants],
   );
   useEffect(() => {
-    if (!vision.enabled || !pjEntityIdsKey) return;
+    if (isDnd || !vision.enabled || !pjEntityIdsKey) return;
     const missing = pjEntityIdsKey.split(",").filter((id) => !(id in visionMetersByPj));
     if (!missing.length) return;
     let cancelled = false;
@@ -830,7 +836,7 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
     return () => {
       cancelled = true;
     };
-  }, [vision.enabled, pjEntityIdsKey, visionMetersByPj, combatData]);
+  }, [isDnd, vision.enabled, pjEntityIdsKey, visionMetersByPj, combatData]);
   // En cases, pour les cônes : { combattantId: portée }.
   const visionRangeHints = useMemo(() => {
     const hints: Record<string, number> = {};
@@ -880,6 +886,17 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
 
   // --- Recherche debounced ---
   useEffect(() => {
+    if (isDnd) {
+      const term = searchTerm.trim().toLowerCase();
+      const list = searchType === "monster" ? dndSources.monsters : dndSources.npcs;
+      setSearchResults(
+        list
+          .filter((m) => !term || m.name.toLowerCase().includes(term))
+          .slice(0, 100)
+          .map((m) => ({ id: m.id, name: m.name, image_url: m.image_url, type: searchType })),
+      );
+      return;
+    }
     const timer = setTimeout(async () => {
       setLoadingSearch(true);
       try {
@@ -898,7 +915,7 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
       } finally { setLoadingSearch(false); }
     }, searchTerm.trim() ? 250 : 0);
     return () => clearTimeout(timer);
-  }, [searchType, searchTerm, campaignId, combatData]);
+  }, [searchType, searchTerm, campaignId, combatData, isDnd, dndSources.monsters, dndSources.npcs]);
 
   // --- Helpers ---
   // const upsertCombatants = useCallback((newEntries: Combatant[]) => {
@@ -913,7 +930,7 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
 
   // --- Hydratation : re-fetch TOUJOURS les stats fraîches des PJs depuis la DB ---
   useEffect(() => {
-    if (!isHydrated) return;
+    if (!isHydrated || isDnd) return;
 
     const allPJs = combatants.filter((c) => c.type === "pj" && c.entityId);
     const allNPCs = combatants.filter((c) => c.type === "npc" && c.entityId);
@@ -1017,6 +1034,7 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
   // Combattants PJ/PNJ reçus sans voies (elles ne voyagent pas sur le réseau) : rechargées depuis la base.
   const voiesLoadingRef = useRef(new Set<string>());
   useEffect(() => {
+    if (isDnd) return;
     const missing = combatants.filter((c) =>
       (c.type === "pj" || c.type === "npc") && c.entityId && c.voies === undefined && !voiesLoadingRef.current.has(c.id));
     if (missing.length === 0) return;
@@ -1048,11 +1066,47 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
       .finally(() => {
         for (const c of missing) voiesLoadingRef.current.delete(c.id);
       });
-  }, [combatants, combatData, fetchVoiesForPathways]);
+  }, [combatants, combatData, fetchVoiesForPathways, isDnd]);
+
+  // D&D : les combattants suivent leur fiche (CA, PV max, initiative, image) quand elle change.
+  // PV courants, initiative obtenue au dé et retouches du combat sont conservés.
+  useEffect(() => {
+    if (!isDnd || !isHydrated || !dndSources.ready) return;
+    setCombatants((prev) => {
+      let changed = false;
+      const next = prev.map((c) => {
+        const source = dndSources.sourceOf(c);
+        if (!source) return c;
+        const refreshed = refreshDndCombatant(c, source);
+        if (refreshed !== c) changed = true;
+        return refreshed;
+      });
+      return changed ? next : prev;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sourceOf change à chaque rendu ; les listes suffisent
+  }, [isDnd, isHydrated, dndSources.ready, dndSources.characters, dndSources.monsters, dndSources.npcs]);
 
   const importEngagedEnemies = useCallback(async () => {
     setImportingEngaged(true);
     try {
+      if (isDnd) {
+        const blocks = (await combatData.fetchChapitreContent(chapitreId)) as ChapitreBlock[];
+        setCombatants((prev) => {
+          const existingKeys = new Set(prev.filter((c) => c.entityId).map((c) => `${c.type}:${c.entityId}`));
+          const next = [...prev];
+          for (const b of blocks) {
+            if (b.type !== "enemy" || !b.data?.combatEngaged || !b.data?.entityId || !b.data.entityType) continue;
+            const key = `${b.data.entityType}:${b.data.entityId}`;
+            if (existingKeys.has(key)) continue;
+            const source = dndSources.sourceById(b.data.entityType, b.data.entityId);
+            if (!source) continue;
+            next.push(buildDndCombatant(source, makeCombatantId(), { tactics: b.data.comportement, notes: b.data.notes }));
+            existingKeys.add(key);
+          }
+          return next;
+        });
+        return;
+      }
       const blocks = (await combatData.fetchChapitreContent(chapitreId)) as ChapitreBlock[];
 
       const monsterIds = new Set<string>();
@@ -1179,7 +1233,8 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
     } finally {
       setImportingEngaged(false);
     }
-  }, [chapitreId, combatData, fetchVoiesForPathways, combatants]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- dndSources.sourceById suit les listes D&D
+  }, [chapitreId, combatData, fetchVoiesForPathways, combatants, isDnd, dndSources.monsters, dndSources.npcs]);
 
   function getTokenFaceFromStats(stats: any): { tokenFaceZoom: number; tokenFaceOffsetX: number; tokenFaceOffsetY: number } {
     const nested = stats?.token_face ?? null;
@@ -1218,6 +1273,7 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
 
   // ── Fetch familiers de la campagne ────────────────────────────────────────
   const fetchFamiliersForMenu = async () => {
+    if (isDnd) return;
     const [pjs, pnjs] = await Promise.all([
       combatData.fetchCampaignPjsNames(campaignId),
       combatData.fetchCampaignPnjsNames(campaignId),
@@ -1295,6 +1351,25 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
   const importCompany = useCallback(async () => {
     setImportingCompany(true);
     try {
+      if (isDnd) {
+        setCombatants((prev) => {
+          const result = [...prev];
+          for (const character of dndSources.characters) {
+            const source = dndSources.sourceById("pj", character.id);
+            if (!source) continue;
+            let found = false;
+            for (let idx = 0; idx < result.length; idx++) {
+              if (result[idx].type !== "pj" || result[idx].entityId !== character.id) continue;
+              found = true;
+              result[idx] = refreshDndCombatant(result[idx], source);
+            }
+            if (!found) result.push(buildDndCombatant(source, makeCombatantId()));
+          }
+          return result;
+        });
+        setIsMenuOpen(false);
+        return;
+      }
       const rows = await combatData.fetchCampaignPjs(campaignId);
       // Fetch toutes les voies en parallèle
       const voiesPerPJ = await Promise.all(
@@ -1347,11 +1422,14 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
       setIsMenuOpen(false);
     } catch (err) { console.error("Error importing company", err); }
     finally { setImportingCompany(false); }
-  }, [campaignId, combatData, fetchVoiesForPathways]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- dndSources.sourceById suit les listes D&D
+  }, [campaignId, combatData, fetchVoiesForPathways, isDnd, dndSources.characters]);
 
   // --- Auto-import au premier chargement ---
   useEffect(() => {
     if (!isHydrated || hasAutoImportedRef.current) return;
+    // D&D : on attend les fiches pour pouvoir construire les combattants.
+    if (isDnd && !dndSources.ready) return;
     if (combatants.length > 0) {
       hasAutoImportedRef.current = true;
       return;
@@ -1361,13 +1439,15 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
       await importCompany();
       await importEngagedEnemies();
     })();
-  }, [isHydrated, combatants.length, importCompany, importEngagedEnemies]);
+  }, [isHydrated, combatants.length, importCompany, importEngagedEnemies, isDnd, dndSources.ready]);
 
   const addEnemyFromSearch = async (result: SearchResult) => {
+    const dndSource = isDnd ? dndSources.sourceById(result.type, result.id) : null;
+    if (isDnd && !dndSource) return;
     const pvMax = toNumber(result.combat?.pv_max ?? result.combat?.pv ?? result.stats?.pv_max ?? result.stats?.pv, 10);
-    const voies = result.type === "npc" ? await fetchVoiesForPathways(result.pathways ?? null) : undefined;
+    const voies = !isDnd && result.type === "npc" ? await fetchVoiesForPathways(result.pathways ?? null) : undefined;
     const tokenFace = getTokenFaceFromStats(result.stats);
-    const newEntry: Combatant = {
+    const newEntry: Combatant = dndSource ? buildDndCombatant(dndSource, makeCombatantId()) : {
       id: makeCombatantId(), entityId: result.id, type: result.type, name: result.name,
       imageUrl: result.image_url ?? undefined,
       initiative: toNumber(result.combat?.initiative ?? result.stats?.initiative, 0),
@@ -1512,6 +1592,21 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
   // ---------------------------------------------------------------- ORDER
 
   // Flèches de la timeline : déplacement libre, l'initiative suit (voir initiativeOrder.ts).
+  // D&D : initiative obtenue au dé (retouche du combat) ; null = revenir au bonus de la fiche.
+  const setDndInitiative = (id: string, value: number | null) => {
+    setCombatants((prev) =>
+      prev.map((c) => {
+        if (c.id !== id) return c;
+        const { initiative: _previous, ...rest } = c.statOverrides ?? {};
+        void _previous;
+        const statOverrides = value === null ? rest : { ...rest, initiative: value };
+        const { initiativeOrder: _order, ...withoutOrder } = c;
+        void _order;
+        return { ...withoutOrder, statOverrides };
+      }),
+    );
+  };
+
   const moveBy = (id: string, delta: -1 | 1) => {
     const move = computeInitiativeMove(orderedCombatants, id, delta);
     if (move) setCombatants((prev) => applyInitiativeMove(prev, move));
@@ -1604,6 +1699,7 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
         onAddFromSearch={addEnemyFromSearch}
         familierResults={familierResults}
         onAddFamilier={addFamilierToCombat}
+        showFamiliers={!isDnd}
         combatantCounts={combatantCounts}
       />
 
@@ -1682,7 +1778,31 @@ export function CombatDashboard({ chapitreId, campaignId, campaignSystem, onBack
 
       {/* Carte de détail : flottante, ou en grand format */}
       {selectedCombatant && (() => {
-        const card = (
+        const card = isDnd ? (
+          <DndCombatantCard
+            key={selectedCombatant.id}
+            combatant={selectedCombatant}
+            source={dndSources.sourceOf(selectedCombatant)}
+            spells={dndSources.spells}
+            onClose={() => { setSelectedCombatantId(null); setIsCardExpanded(false); }}
+            onUpdatePv={(newPv) =>
+              setCombatants((prev) => prev.map((c) => (c.id === selectedCombatant.id ? { ...c, pv: newPv } : c)))
+            }
+            onToggleCondition={(cond) =>
+              setCombatants((prev) =>
+                prev.map((c) => {
+                  if (c.id !== selectedCombatant.id) return c;
+                  const has = c.conditions.includes(cond);
+                  return { ...c, conditions: has ? c.conditions.filter((x) => x !== cond) : [...c.conditions, cond] };
+                })
+              )
+            }
+            onSetInitiative={(value) => setDndInitiative(selectedCombatant.id, value)}
+            isExpanded={isCardExpanded}
+            onToggleExpanded={() => setIsCardExpanded((v) => !v)}
+            onDuplicate={selectedCombatant.type === "pj" ? () => duplicateCombatant(selectedCombatant.id) : undefined}
+          />
+        ) : (
           <CombatantCard
             key={selectedCombatant.id}
             combatant={selectedCombatant}

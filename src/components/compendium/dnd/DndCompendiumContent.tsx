@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { BookOpen, Loader2, Plus, Skull, Users } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { BookOpen, Eye, EyeOff, Loader2, Plus, Skull, Users } from "lucide-react";
+import { useRevealedDndMonsterIds, useToggleDndReveal, visibleDndMonsters } from "@/hooks/systems/dnd5e/personnage/useDndReveals";
 import { SectionHeader, SectionPanel, type DndSection } from "@/components/compendium/dnd/DndCompendiumSidebar";
 import { DndSpellList } from "@/components/compendium/dnd/sorts/DndSpellList";
 import { DndSpellWizard } from "@/components/compendium/dnd/sorts/DndSpellWizard";
@@ -123,10 +124,30 @@ export function DndCompendiumContent({
 
 // ── Bestiaire ──────────────────────────────────────────────────────────
 
-/** Monstres visibles : sans ceux de la campagne quand un joueur consulte le bestiaire. */
-function visibleMonsters(monsters: DndMonster[] | undefined, hideCampaignMonsters?: boolean): DndMonster[] {
-  const list = monsters ?? [];
-  return hideCampaignMonsters ? list.filter((m) => m.campaign_id === null) : list;
+/**
+ * Bestiaire d'une campagne : le MJ voit tout et révèle les monstres de la campagne aux joueurs ;
+ * un joueur voit le bestiaire général et les monstres rencontrés (comme en COF).
+ */
+function useCampaignBestiary(campaignId: string | undefined, hideCampaignMonsters: boolean | undefined) {
+  const monstersQuery = useDndMonsters(campaignId);
+  const revealedQuery = useRevealedDndMonsterIds(campaignId);
+  const revealedIds = revealedQuery.data;
+  const monsters = visibleDndMonsters(monstersQuery.data, hideCampaignMonsters, revealedIds);
+  // MJ dans une campagne : peut révéler les monstres propres à la campagne.
+  const canReveal = !!campaignId && !hideCampaignMonsters;
+  const isRevealable = (m: DndMonster) => canReveal && m.campaign_id !== null;
+  return {
+    monstersQuery,
+    monsters,
+    isLoading: monstersQuery.isLoading || (!!hideCampaignMonsters && revealedQuery.isLoading),
+    isRevealed: (m: DndMonster) => !!revealedIds?.has(m.id),
+    isRevealable,
+  };
+}
+
+/** Pastille « révélé / caché » d'un monstre de campagne, pour le MJ. */
+function revealMark(isRevealed: boolean): ReactNode {
+  return isRevealed ? <Eye className="w-3 h-3 shrink-0 text-emerald-400/70" /> : <EyeOff className="w-3 h-3 shrink-0 text-white/20" />;
 }
 
 function DndMonstersSection({
@@ -140,7 +161,8 @@ function DndMonstersSection({
   onSelect,
   hideCampaignMonsters,
 }: SectionProps & { selectedId?: string | null; onSelect?: (id: string | null) => void; hideCampaignMonsters?: boolean }) {
-  const monstersQuery = useDndMonsters(campaignId);
+  const { monstersQuery, monsters, isLoading, isRevealed, isRevealable } = useCampaignBestiary(campaignId, hideCampaignMonsters);
+  const toggleReveal = useToggleDndReveal("monster");
   const deleteMonster = useDeleteDndMonster();
   const saveMonster = useSaveDndMonster(campaignId);
   const [wizard, setWizard] = useState<WizardState<DndMonster>>(null);
@@ -150,7 +172,6 @@ function DndMonstersSection({
     setWizard(null);
     onCreateClose?.();
   };
-  const monsters = visibleMonsters(monstersQuery.data, hideCampaignMonsters);
   const selected = monsters.find((m) => m.id === selectedId) ?? null;
 
   const confirmDelete = async () => {
@@ -175,12 +196,17 @@ function DndMonstersSection({
           onToggleFullscreen={onToggleFullscreen}
           onEdit={readOnly ? undefined : () => setWizard(selected)}
           onDelete={readOnly ? undefined : () => setToDelete(selected)}
+          reveal={
+            campaignId && isRevealable(selected)
+              ? { isRevealed: isRevealed(selected), onToggle: () => toggleReveal.mutate({ campaignId, id: selected.id, isRevealed: isRevealed(selected) }) }
+              : undefined
+          }
         />
       ) : (
         <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
           <Skull className="w-16 h-16 text-[#E3CCCD]/20 mb-6" />
           <h2 className="font-serif text-2xl text-white tracking-widest uppercase mb-3 leading-none">Bestiaire</h2>
-          {monstersQuery.isLoading ? (
+          {isLoading ? (
             <p className="flex items-center gap-2 text-[13px] text-white/50 font-light">
               <Loader2 className="w-4 h-4 animate-spin" /> Chargement des créatures…
             </p>
@@ -752,7 +778,8 @@ function SidebarItemList({
   onSelect,
   empty,
 }: {
-  items: { id: string; name: string }[] | undefined;
+  /** `trailing` : pastille affichée après le nom (ex. monstre révélé). */
+  items: { id: string; name: string; trailing?: ReactNode }[] | undefined;
   isLoading: boolean;
   selectedId?: string | null;
   onSelect: (id: string) => void;
@@ -773,7 +800,8 @@ function SidebarItemList({
             }`}
           >
             <div className={`w-1 h-1 shrink-0 rounded-full ${isSelected ? "bg-[#E3CCCD]" : "bg-[#E3CCCD]/30"}`} />
-            <span className="wrap-break-word min-w-0">{item.name}</span>
+            <span className="wrap-break-word min-w-0 flex-1">{item.name}</span>
+            {item.trailing}
           </button>
         );
       })}
@@ -792,8 +820,8 @@ export function DndSpeciesSidebarList({ campaignId, ...rest }: SidebarListProps)
  * qui ont des monstres). Une catégorie ouverte à la fois ; celle du monstre affiché s'ouvre d'elle-même.
  */
 export function DndMonstersSidebarList({ campaignId, hideCampaignMonsters, selectedId, onSelect }: SidebarListProps & { hideCampaignMonsters?: boolean }) {
-  const { data, isLoading } = useDndMonsters(campaignId);
-  const groups = groupMonstersByType(visibleMonsters(data, hideCampaignMonsters));
+  const { monsters, isLoading, isRevealed, isRevealable } = useCampaignBestiary(campaignId, hideCampaignMonsters);
+  const groups = groupMonstersByType(monsters);
   const selectedType = groups.find((g) => g.monsters.some((m) => m.id === selectedId))?.type ?? null;
   // undefined = pas encore de choix de l'utilisateur : on suit le monstre affiché, sinon le premier type.
   const [openType, setOpenType] = useState<string | null | undefined>(undefined);
@@ -819,7 +847,7 @@ export function DndMonstersSidebarList({ campaignId, hideCampaignMonsters, selec
             />
             <SectionPanel open={isOpen}>
               <div className="mt-1 space-y-0.5 ml-2 border-l border-[#E3CCCD]/20 pl-2 mb-1">
-                <SidebarItemList items={group.monsters} isLoading={false} empty="" selectedId={selectedId} onSelect={onSelect} />
+                <SidebarItemList items={group.monsters.map((m) => ({ id: m.id, name: m.name, trailing: isRevealable(m) ? revealMark(isRevealed(m)) : undefined }))} isLoading={false} empty="" selectedId={selectedId} onSelect={onSelect} />
               </div>
             </SectionPanel>
           </div>
