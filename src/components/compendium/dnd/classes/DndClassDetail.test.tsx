@@ -28,6 +28,7 @@ const cls = rowToClass({
   resource_short_rest_regain: null,
   is_spellcaster: false,
   spellcasting_ability: null,
+  spell_slots_recovery: "repos_long",
   progression_columns: [],
   progression: [],
   campaign_id: null,

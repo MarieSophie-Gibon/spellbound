@@ -27,6 +27,13 @@ export const DND_ARMOR_TRAININGS: { value: DndArmorTraining; label: string }[] =
 export const CLASS_SAVING_THROW_COUNT = 2;
 export const CLASS_MAX_PRIMARY_ABILITIES = 2;
 export const SPELL_SLOT_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+
+export type DndSpellSlotsRecovery = "repos_long" | "repos_court";
+
+export const DND_SPELL_SLOTS_RECOVERIES: { value: DndSpellSlotsRecovery; label: string }[] = [
+  { value: "repos_long", label: "Au repos long" },
+  { value: "repos_court", label: "Au repos court ou long (magie de pacte)" },
+];
 export const CLASS_LEVELS = Array.from({ length: 20 }, (_, i) => i + 1);
 
 /** Bonus de maîtrise standard : +2 aux niveaux 1-4, +3 aux niveaux 5-8… +6 aux niveaux 17-20. */
@@ -124,6 +131,8 @@ export interface DndClass {
   resource_short_rest_regain: number | null;
   is_spellcaster: boolean;
   spellcasting_ability: DndAbility | null;
+  /** Récupération des emplacements de sorts : repos long, ou repos court (magie de pacte de l'Occultiste). */
+  spell_slots_recovery: DndSpellSlotsRecovery;
   progression_columns: DndProgressionColumn[];
   /** Toujours 20 lignes, niveaux 1 à 20. */
   progression: DndProgressionRow[];
@@ -156,6 +165,7 @@ export interface DndClassDraft {
   resource_short_rest_regain: string;
   is_spellcaster: boolean;
   spellcasting_ability: DndAbility | null;
+  spell_slots_recovery: DndSpellSlotsRecovery;
   progression_columns: DndProgressionColumn[];
   progression: DndProgressionRowDraft[];
 }
@@ -286,6 +296,7 @@ export interface DbClassRow {
   resource_short_rest_regain: number | null;
   is_spellcaster: boolean | null;
   spellcasting_ability: string | null;
+  spell_slots_recovery?: string | null;
   progression_columns: unknown;
   progression: unknown;
   campaign_id: string | null;
@@ -318,6 +329,7 @@ export function rowToClass(row: DbClassRow): DndClass {
     resource_short_rest_regain: resourceName && row.resource_recovery !== "repos_court" ? asCount(row.resource_short_rest_regain, 999) || null : null,
     is_spellcaster: !!row.is_spellcaster,
     spellcasting_ability: spellAbility,
+    spell_slots_recovery: row.spell_slots_recovery === "repos_court" ? "repos_court" : "repos_long",
     progression_columns: parseProgressionColumns(row.progression_columns),
     progression: parseProgression(row.progression),
     campaign_id: row.campaign_id,
@@ -411,6 +423,7 @@ export function createEmptyClassDraft(): DndClassDraft {
     resource_short_rest_regain: "",
     is_spellcaster: false,
     spellcasting_ability: null,
+    spell_slots_recovery: "repos_long",
     progression_columns: [],
     progression: progressionToDraft(createDefaultProgression()),
   };
@@ -443,6 +456,7 @@ export function classToDraft(cls: DndClass): DndClassDraft {
     resource_short_rest_regain: cls.resource_short_rest_regain ? String(cls.resource_short_rest_regain) : "",
     is_spellcaster: cls.is_spellcaster,
     spellcasting_ability: cls.spellcasting_ability,
+    spell_slots_recovery: cls.spell_slots_recovery,
     progression_columns: cls.progression_columns.map((c) => ({ ...c })),
     progression: progressionToDraft(cls.progression),
   };
@@ -568,6 +582,7 @@ export function classDraftToPayload(draft: DndClassDraft) {
       draft.has_resource && draft.resource_recovery === "repos_long" ? parseInteger(draft.resource_short_rest_regain, 1, 999) : null,
     is_spellcaster: draft.is_spellcaster,
     spellcasting_ability: draft.is_spellcaster ? draft.spellcasting_ability : null,
+    spell_slots_recovery: draft.is_spellcaster ? draft.spell_slots_recovery : "repos_long",
     progression_columns: cleanProgressionColumns(draft.progression_columns),
     progression: cleanProgression(draft),
   };

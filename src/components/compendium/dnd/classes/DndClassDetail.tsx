@@ -128,6 +128,13 @@ export function DndClassDetail({
       {cls.is_spellcaster && cls.spellcasting_ability && (
         <StatRow compact={compact} label="Caractéristique d'incantation" value={DND_ABILITY_LABELS[cls.spellcasting_ability]} />
       )}
+      {cls.is_spellcaster && (
+        <StatRow
+          compact={compact}
+          label="Emplacements de sorts"
+          value={cls.spell_slots_recovery === "repos_court" ? "Tous récupérés au repos court ou long" : "Tous récupérés au repos long"}
+        />
+      )}
       <StatRow compact={compact} label="Équipement de départ" value={formatStartingEquipment(cls.starting_equipment, equipmentNames)} wide />
     </>
   );

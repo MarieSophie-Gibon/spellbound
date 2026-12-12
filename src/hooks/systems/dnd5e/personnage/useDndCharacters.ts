@@ -74,6 +74,7 @@ export type DndCharacterSheetPatch = Partial<
     | "spell_ids"
     | "resources"
     | "class_resource_used"
+    | "spell_slots_used"
     | "name"
     | "description"
     | "backstory"
@@ -97,7 +98,12 @@ export function useUpdateDndCharacterTracking() {
       const { error } = await supabase.from("dnd_characters").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
       if (error) throw new Error(error.message);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["dndCharacters"] }),
+    // Affichage immédiat (cases à cocher en pleine partie) ; la fiche est relue ensuite, y compris en cas d'erreur.
+    onMutate: async ({ id, patch }) => {
+      await queryClient.cancelQueries({ queryKey: ["dndCharacters"] });
+      queryClient.setQueriesData<DndCharacter[]>({ queryKey: ["dndCharacters"] }, (list) => list?.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["dndCharacters"] }),
   });
 }
 

@@ -17,6 +17,7 @@ import {
   CLASS_SAVING_THROW_COUNT,
   DND_ARMOR_TRAININGS,
   DND_HIT_DICE,
+  DND_SPELL_SLOTS_RECOVERIES,
   DND_WEAPON_TRAININGS,
   SPELL_SLOT_LEVELS,
   classDraftToPayload,
@@ -284,6 +285,16 @@ function BasicsStep({ draft, update, equipment }: { draft: DndClassDraft; update
               {DND_ABILITIES.map((a) => (
                 <Pill key={a} active={draft.spellcasting_ability === a} onClick={() => update("spellcasting_ability", a)}>
                   {DND_ABILITY_LABELS[a]}
+                </Pill>
+              ))}
+            </div>
+          )}
+          {draft.is_spellcaster && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-2" role="group" aria-label="Récupération des emplacements de sorts">
+              <span className="text-[11px] text-white/50 mr-1">Emplacements de sorts récupérés :</span>
+              {DND_SPELL_SLOTS_RECOVERIES.map((r) => (
+                <Pill key={r.value} active={draft.spell_slots_recovery === r.value} onClick={() => update("spell_slots_recovery", r.value)}>
+                  {r.label}
                 </Pill>
               ))}
             </div>
@@ -667,7 +678,14 @@ function ClassRecap({
           <RecapField label="Armures" value={formatArmorTrainings(saved.armor_training)} />
           <RecapField label="Équipement de départ" value={formatStartingEquipment(saved.starting_equipment_options, equipmentNames)} wide />
           <RecapField label="Ressource" value={saved.resource_name ? `${saved.resource_name} — ${formatResourceRecovery(saved).toLowerCase()}` : ""} />
-          <RecapField label="Magie" value={saved.is_spellcaster && saved.spellcasting_ability ? `Oui (${DND_ABILITY_LABELS[saved.spellcasting_ability]})` : "Non"} />
+          <RecapField
+            label="Magie"
+            value={
+              saved.is_spellcaster && saved.spellcasting_ability
+                ? `Oui (${DND_ABILITY_LABELS[saved.spellcasting_ability]}) — emplacements ${saved.spell_slots_recovery === "repos_court" ? "récupérés au repos court" : "récupérés au repos long"}`
+                : "Non"
+            }
+          />
         </RecapGrid>
       </RecapSection>
 
