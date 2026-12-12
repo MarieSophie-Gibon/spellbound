@@ -13,6 +13,7 @@ import {
   Maximize2,
   Minimize2,
   Moon,
+  MoreHorizontal,
   Pencil,
   Scale,
   ScrollText,
@@ -86,6 +87,8 @@ interface DndCharacterSheetProps {
   onEdit?: () => void;
   onDelete?: () => void;
   onLevelUp?: () => void;
+  /** Mise en page mobile, même design que la fiche PJ COF mobile. */
+  mobile?: boolean;
 }
 
 const SKILL_SOURCE_LABELS: Record<NonNullable<DndSkillLine["source"]>, string> = {
@@ -110,7 +113,9 @@ const clickHint = (label: string, sources: string[] = []) => [`Cliquer pour modi
  * Un clic sur une valeur (caractéristique, compétence, CA…) ouvre une bulle pour la modifier ou lui ajouter un bonus.
  * Le crayon (ou un clic sur un texte) passe les textes en édition ; un clic hors de la fiche ou Entrée enregistre.
  */
-export function DndCharacterSheetView({ character, ctx, spells, feats, playerName, canEdit, isFullscreen, onToggleFullscreen, onEdit, onDelete, onLevelUp }: DndCharacterSheetProps) {
+export function DndCharacterSheetView({ character, ctx, spells, feats, playerName, canEdit, isFullscreen, onToggleFullscreen, onEdit, onDelete, onLevelUp, mobile = false }: DndCharacterSheetProps) {
+  const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const [showMobileHp, setShowMobileHp] = useState(false);
   const [form, setForm] = useState<DndSheetEditForm | null>(null);
   const [focusField, setFocusField] = useState<string | null>(null);
   const [openStat, setOpenStat] = useState<{ key: DndStatKey; rect: DOMRect } | null>(null);
@@ -122,12 +127,12 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
   const patch = (p: DndCharacterSheetPatch) => tracking.mutate({ id: character.id, patch: p }, { onError: (err) => alert("Erreur : " + err.message) });
   const [managingSpells, setManagingSpells] = useState(false);
   const [tab, setTab] = useState<SheetTab>("general");
-  const tabs: { key: SheetTab; label: string; icon: LucideIcon }[] = [
-    { key: "general", label: "Général", icon: Shield },
-    { key: "capacites", label: "Capacités & dons", icon: Sparkles },
-    ...(sheet.spellcasting ? [{ key: "grimoire" as const, label: "Grimoire", icon: Brain }] : []),
-    { key: "inventaire", label: "Inventaire", icon: Backpack },
-    { key: "histoire", label: "Histoire", icon: BookOpen },
+  const tabs: { key: SheetTab; label: string; short: string; icon: LucideIcon }[] = [
+    { key: "general", label: "Général", short: "Général", icon: Shield },
+    { key: "capacites", label: "Capacités & dons", short: "Capacités", icon: Sparkles },
+    ...(sheet.spellcasting ? [{ key: "grimoire" as const, label: "Grimoire", short: "Grimoire", icon: Brain }] : []),
+    { key: "inventaire", label: "Inventaire", short: "Inventaire", icon: Backpack },
+    { key: "histoire", label: "Histoire", short: "Histoire", icon: BookOpen },
   ];
   const containerRef = useRef<HTMLDivElement>(null);
   const spellsById = new Map(spells.map((s) => [s.id, s]));
@@ -321,10 +326,316 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
     }
   };
 
-  return (
-    <div ref={containerRef} onKeyDown={onKeyDown} className="flex-1 flex flex-col h-full min-h-0 p-3 md:p-5 overflow-y-auto scrollbar-thin scrollbar-thumb-white/10">
+  // ── Mobile : même design que la fiche PJ COF mobile ──
+  const mobileMenuItem = "w-full flex items-center gap-3 px-4 py-3 text-[13px] transition-colors text-left";
+  const mobileMenuActions = [
+    canEdit && { key: "edit", label: "Modifier la fiche", icon: Pencil, style: "text-white/85 hover:bg-white/10", run: () => startEdit() },
+    canEdit && onLevelUp && character.level < 20 && {
+      key: "level",
+      label: sheet.canLevelUp ? `Niveau ${character.level + 1} (PX atteints)` : `Niveau ${character.level + 1}`,
+      icon: ArrowUpCircle,
+      style: "text-emerald-300/90 hover:bg-emerald-400/10",
+      run: onLevelUp,
+    },
+    canEdit && { key: "rest", label: "Repos long", icon: Moon, style: "text-emerald-300/90 hover:bg-emerald-400/10", run: () => patch(longRestPatch(character)) },
+    canEdit && onEdit && { key: "wizard", label: "Assistant de création", icon: Wand2, style: "text-white/85 hover:bg-white/10", run: onEdit },
+    canEdit && onDelete && { key: "delete", label: "Supprimer", icon: Trash2, style: "text-red-400/85 hover:bg-red-400/10", run: onDelete },
+  ].filter((a): a is { key: string; label: string; icon: LucideIcon; style: string; run: () => void } => !!a);
+
+  const mobileTop = () => (
+    <>
+      {/* NAV MOBILE */}
+      <div className="sticky top-0 z-50 mb-3">
+        <div
+          role="tablist"
+          aria-label="Sections de la fiche"
+          className={`grid gap-1 rounded-xl border border-[#E3CCCD]/35 bg-white/14 backdrop-blur-xl p-1.5 shadow-[0_10px_26px_rgba(0,0,0,0.25)] ${tabs.length >= 5 ? "grid-cols-5" : "grid-cols-4"}`}
+        >
+          {tabs.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.key}
+              onClick={() => setTab(t.key)}
+              className={`h-10 rounded-lg text-[9px] font-bold uppercase tracking-wide transition-all flex flex-col items-center justify-center gap-0.5 ${
+                tab === t.key ? "bg-white/24 text-white border border-[#E3CCCD]/55" : "text-white/82 bg-white/8 border border-transparent"
+              }`}
+            >
+              <t.icon className="w-3 h-3" />
+              <span className="truncate max-w-full px-0.5">{t.short}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* HEADER */}
-      <div className="flex items-center justify-between gap-3 border-b border-[#E3CCCD]/20 pb-3 mb-3 shrink-0">
+      <div className="relative z-40 flex flex-col mb-1 shrink-0 gap-0.5 rounded-lg border border-[#E3CCCD]/28 bg-linear-to-r from-[#E3CCCD]/20 via-[#CDB7E3]/16 to-[#E3CCCD]/14 backdrop-blur-md p-1.5">
+        <div className="flex justify-between px-0.5 gap-1 items-center">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            {form ? (
+              <input
+                type="text"
+                value={form.name}
+                onChange={(e) => set("name", e.target.value)}
+                autoFocus={focusField === "name" || focusField === null}
+                aria-label="Nom"
+                className="font-serif text-lg text-white tracking-wide bg-transparent border-b border-[#E3CCCD]/60 outline-none focus:border-[#E3CCCD] w-full"
+              />
+            ) : (
+              <>
+                <h1 className="font-serif text-lg text-white tracking-wide truncate">{character.name}</h1>
+                <span
+                  className={`text-[8px] uppercase tracking-wider rounded-full px-1.5 py-0 shrink-0 border ${
+                    sheet.canLevelUp && canEdit ? "text-amber-100 border-amber-300/60 bg-amber-300/15 animate-pulse" : "text-[#E3CCCD]/70 border-[#E3CCCD]/30"
+                  }`}
+                >
+                  Niv. {character.level}
+                </span>
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {editing ? (
+              <>
+                <button type="button" onClick={() => setForm(null)} aria-label="Annuler" className="p-1.5 text-white/60 hover:text-white hover:bg-white/10 rounded-full transition-colors">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void save()}
+                  disabled={tracking.isPending}
+                  aria-label="Enregistrer"
+                  className="p-1.5 text-emerald-400/80 hover:text-emerald-300 hover:bg-white/10 rounded-full transition-colors disabled:opacity-50"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                </button>
+              </>
+            ) : (
+              mobileMenuActions.length > 0 && (
+                <div className="relative z-50">
+                  <button
+                    type="button"
+                    onClick={() => setShowMobileMenu((v) => !v)}
+                    className="p-1.5 text-white/70 hover:text-white hover:bg-white/10 rounded-full transition-colors"
+                    aria-label="Options"
+                  >
+                    <MoreHorizontal className="w-3.5 h-3.5" />
+                  </button>
+                  {showMobileMenu && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setShowMobileMenu(false)} />
+                      <div className="absolute right-0 top-full mt-1 z-50 w-56 rounded-xl border border-[#E3CCCD]/25 bg-[#1E1941]/95 backdrop-blur-xl shadow-2xl overflow-hidden">
+                        {mobileMenuActions.map((a, i) => (
+                          <button
+                            key={a.key}
+                            type="button"
+                            onClick={() => {
+                              setShowMobileMenu(false);
+                              a.run();
+                            }}
+                            className={`${mobileMenuItem} ${a.style} ${i > 0 ? "border-t border-white/8" : ""}`}
+                          >
+                            <a.icon className="w-4 h-4 shrink-0" />
+                            {a.label}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )
+            )}
+          </div>
+        </div>
+
+        <p className="px-0.5 text-[10px] italic text-[#E3CCCD]/75 truncate">{formatCharacterSubtitle(ctx, character.level)}</p>
+        {form ? (
+          <label className="px-0.5 flex items-end gap-1.5 text-[10px] text-white/55">
+            <input
+              type="text"
+              inputMode="numeric"
+              value={form.xp}
+              onChange={(e) => set("xp", e.target.value)}
+              autoFocus={focusField === "xp"}
+              aria-label="Points d'expérience"
+              className={`${lineInput} w-20! text-center text-[11px]`}
+            />
+            PX{sheet.nextLevelXp !== null ? ` / ${sheet.nextLevelXp.toLocaleString("fr-FR")}` : ""}
+          </label>
+        ) : (
+          <p className="px-0.5 text-[10px] text-white/45 truncate">{meta.join(" · ")}</p>
+        )}
+      </div>
+    </>
+  );
+
+  /** Petite case chiffrée de l'encart combat (comme Init. / Déf. en COF). */
+  const miniStat = (icon: LucideIcon, iconColor: string, label: string, value: string, key?: DndStatKey, marked?: boolean) => {
+    const Icon = icon;
+    const trigger = key ? statTrigger(key) : {};
+    return (
+      <button
+        type="button"
+        disabled={!("onClick" in trigger)}
+        {...trigger}
+        title={label}
+        className={`relative flex-1 min-w-0 flex flex-col items-center justify-center gap-0 rounded-lg border bg-white/4 py-1 disabled:cursor-default ${marked ? "border-amber-300/30" : "border-[#E3CCCD]/20"}`}
+      >
+        <Icon className={`w-3 h-3 absolute top-1 left-1.5 ${iconColor}`} />
+        <span className="font-mono text-[13px] font-bold text-white leading-none truncate max-w-full px-1">
+          {value}
+          {marked && <BonusMark />}
+        </span>
+        <span className="text-[8px] uppercase tracking-widest text-white/50">{label}</span>
+      </button>
+    );
+  };
+
+
+  const hpRatio = sheet.hpMax > 0 ? Math.max(0, Math.min(1, sheet.hpCurrent / sheet.hpMax)) : 0;
+
+  const mobileGeneral = () => (
+    <>
+      {/* Card gauche + infos droite */}
+      <div className="flex gap-2 items-stretch animate-in fade-in duration-200">
+        <div className="relative shrink-0 self-start w-35 h-55 rounded-lg overflow-hidden">
+          {character.image_url ? (
+            <MagicCard imageUrl={character.image_url} imageFrame={character.card_frame} title={character.name} size="fluid" className="w-full! h-full!" />
+          ) : (
+            <div className="absolute inset-0 flex items-center justify-center bg-black/30 border border-white/10 rounded-lg">
+              <ImageIcon className="w-10 h-10 text-white/10" />
+            </div>
+          )}
+        </div>
+
+        <div className="flex-1 min-w-0 self-stretch">
+          <div
+            className="h-full border border-emerald-400/20 rounded-lg p-2.5 flex flex-col gap-2 shadow-inner"
+            style={{ background: "linear-gradient(to right, rgba(16,185,129,0.05) 0%, rgba(6,78,59,0.2) 100%)" }}
+          >
+            {/* PV avec barre de progression : un appui ouvre le suivi (dégâts, soins…) */}
+            <button
+              type="button"
+              onClick={() => setShowMobileHp(true)}
+              disabled={!canEdit}
+              className="flex flex-col gap-1 text-left disabled:cursor-default"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[9px] uppercase tracking-wider text-white/70 flex items-center gap-1">
+                  <Heart className="w-4 h-4 text-emerald-400" /> PV
+                </span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-mono text-[9px] font-bold text-emerald-300 bg-emerald-400/15 border border-emerald-400/30 rounded-full px-1.5 py-0.5 shrink-0">
+                    {sheet.hitDice.count}
+                    {sheet.hitDice.die}
+                  </span>
+                  <span className="font-mono text-[12px] font-bold text-white">
+                    {sheet.hpCurrent}
+                    <span className="text-white/50 font-normal text-[10px]">/{sheet.hpMax}</span>
+                  </span>
+                </div>
+              </div>
+              <div className="h-1.5 rounded-full bg-white/20 overflow-hidden">
+                <div className="h-full rounded-full bg-emerald-400 transition-all" style={{ width: `${hpRatio * 100}%` }} />
+              </div>
+              {character.hp_temp > 0 && <span className="text-[10px] text-sky-200 tabular-nums">+{character.hp_temp} PV temp.</span>}
+            </button>
+
+            <div className="flex items-stretch gap-1.5">
+              {miniStat(Shield, "text-sky-400/80", "CA", String(sheet.armorClass.value), { kind: "ac" }, sheet.armorClass.sources.length > 0)}
+              {miniStat(Zap, "text-yellow-400/80", "Init.", formatBonus(sheet.initiative.value), { kind: "initiative" }, sheet.initiative.sources.length > 0)}
+            </div>
+            <div className="flex items-stretch gap-1.5">
+              {miniStat(Footprints, "text-orange-400/80", "Vit.", sheet.speedM !== null ? formatSpeed(sheet.speedM) : "—", { kind: "speed" }, sheet.speedSources.length > 0)}
+              {miniStat(Sparkles, "text-violet-400/80", "Maît.", formatBonus(sheet.proficiencyBonus))}
+            </div>
+            <div className="flex items-stretch gap-1.5">
+              {miniStat(Eye, "text-emerald-400/80", "Perc. passive", String(sheet.passivePerception.value), { kind: "passive_perception" }, sheet.passivePerception.sources.length > 0)}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Caractéristiques — pleine largeur (modificateur, sauvegarde en dessous) */}
+      <div
+        className="w-full rounded-lg shadow-inner grid grid-cols-6 py-2 px-1"
+        style={{ background: "linear-gradient(to bottom, rgba(227,204,205,0.2) 0%, rgba(36,27,89,0.82) 100%)" }}
+      >
+        {DND_ABILITIES.map((a) => {
+          const mod = sheet.modifiers[a];
+          const save = sheet.saves[a];
+          const trigger = statTrigger({ kind: "ability", ability: a });
+          return (
+            <button
+              key={a}
+              type="button"
+              disabled={!canEdit}
+              {...trigger}
+              title={`${DND_ABILITY_LABELS[a]} ${sheet.abilities[a]} · sauvegarde ${formatBonus(save.bonus)}`}
+              className="flex flex-col items-center gap-0.5 min-w-0 disabled:cursor-default"
+            >
+              <span className="text-[9px] uppercase tracking-widest text-[#E3CCCD]/78">{a}</span>
+              <span className={`font-mono text-sm font-bold leading-none ${mod > 0 ? "text-emerald-400" : mod < 0 ? "text-red-400" : "text-white/75"}`}>
+                {formatBonus(mod)}
+                {sheet.abilitySources[a].length > 0 && <BonusMark />}
+              </span>
+              <span className="text-[9px] text-white/45 tabular-nums">{sheet.abilities[a]}</span>
+              <span className={`text-[8px] tabular-nums ${save.proficient ? "text-[#e9c46a] font-semibold" : "text-white/40"}`}>
+                JdS {formatBonus(save.bonus)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Description */}
+      {form ? (
+        <textarea
+          value={form.description}
+          onChange={(e) => set("description", e.target.value)}
+          autoFocus={focusField === "description"}
+          placeholder="Description du personnage…"
+          aria-label="Description"
+          className={`${textArea} min-h-24`}
+        />
+      ) : (
+        <div
+          onClick={editableText("description", "").onClick}
+          className={`max-h-40 overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 bg-[#1E1941]/40 border border-[#E3CCCD]/20 rounded-lg p-2.5 flex gap-2 text-[12px] font-light text-white/90 leading-relaxed shadow-inner ${canEdit ? "cursor-text" : ""}`}
+        >
+          <span className="shrink-0 mt-0.5 text-[#E3CCCD]">✧</span>
+          <div className="whitespace-pre-wrap">{character.description || "Aucune description renseignée."}</div>
+        </div>
+      )}
+
+      {/* Suivi des PV (dégâts, soins, PV temporaires, repos long) */}
+      {showMobileHp && canEdit && (
+        <div className="fixed inset-0 z-100 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setShowMobileHp(false)}>
+          <div className="w-full max-w-sm rounded-2xl border border-emerald-400/30 bg-[#1E1941] p-4 shadow-2xl space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h3 className="font-serif text-lg text-white">Points de vie</h3>
+              <button type="button" onClick={() => setShowMobileHp(false)} aria-label="Fermer" className="p-1.5 text-white/60 hover:text-white hover:bg-white/10 rounded-full">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <HitPointsTracker character={character} sheet={sheet} canEdit={canEdit} onPatch={patch} isPending={tracking.isPending} />
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <div
+      ref={containerRef}
+      onKeyDown={onKeyDown}
+      className={`flex-1 flex flex-col h-full min-h-0 overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 ${mobile ? "relative px-2 pb-5 pt-2 [scrollbar-gutter:stable]" : "p-3 md:p-5"}`}
+    >
+      {mobile && mobileTop()}
+      {/* HEADER */}
+      <div className={`${mobile ? "hidden" : "flex"} items-center justify-between gap-3 border-b border-[#E3CCCD]/20 pb-3 mb-3 shrink-0`}>
         <div className="min-w-0 flex-1">
           {form ? (
             <div className="space-y-2 max-w-xl">
@@ -460,7 +771,7 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
       </div>
 
       {/* ONGLETS */}
-      <div role="tablist" aria-label="Sections de la fiche" className="flex gap-1 border-b border-[#E3CCCD]/20 px-1 mb-3 overflow-x-auto scrollbar-thin scrollbar-thumb-white/10 shrink-0">
+      <div role="tablist" aria-label="Sections de la fiche" className={`${mobile ? "hidden" : "flex"} gap-1 border-b border-[#E3CCCD]/20 px-1 mb-3 overflow-x-auto scrollbar-thin scrollbar-thumb-white/10 shrink-0`}>
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -481,8 +792,9 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
       <div className="space-y-3 flex-1">
         {tab === "general" && (
           <>
+        {mobile && mobileGeneral()}
         {/* ILLUSTRATION + DESCRIPTION + COMBAT */}
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch">
+        <div className={`${mobile ? "hidden" : "flex"} flex-col sm:flex-row gap-3 items-stretch`}>
           <div className="w-44 h-66 shrink-0 self-center sm:self-start rounded-2xl relative border border-white/10 overflow-hidden">
             {character.image_url ? (
               <MagicCard imageUrl={character.image_url} imageFrame={character.card_frame} title={character.name} size="fluid" className="w-full! h-full!" />
@@ -551,8 +863,9 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
 
 
         {/* CARACTÉRISTIQUES + COMPÉTENCES */}
-        <div className="border border-dashed border-[#E3CCCD]/25 rounded-2xl p-5 text-[13px] text-white/90 space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
+        <div className={`border border-dashed border-[#E3CCCD]/25 rounded-2xl text-[13px] text-white/90 ${mobile ? "p-3 space-y-4" : "p-5 space-y-5"}`}>
+          {/* Mobile : les caractéristiques sont dans la barre au-dessus. */}
+          <div className={`${mobile ? "hidden" : "grid"} grid-cols-1 sm:grid-cols-2 gap-x-6`}>
             {[DND_ABILITIES.slice(0, 3), DND_ABILITIES.slice(3)].map((group, g) => (
               <table key={g} className="w-full text-center text-[13px] border-separate border-spacing-y-1">
                 <thead className={g === 1 ? "sm:table-header-group hidden" : undefined}>

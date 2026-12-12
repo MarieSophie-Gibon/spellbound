@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { ArrowLeft, Loader2, Plus, Users } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Users, X } from "lucide-react";
 import { BookLayout } from "@/components/layout/BookLayout";
+import { PersonnageSidebar } from "@/components/personnage/cof/PersonnageSidebar";
+import { useIsMobile } from "@/hooks/shared/useIsMobile";
 import { DeleteConfirmModal } from "@/components/compendium/cof/DeleteConfirmModal";
 import { SectionHeader, SectionPanel } from "@/components/compendium/dnd/DndCompendiumSidebar";
 import { DndMonsterDetail } from "@/components/bestiaire/dnd/DndMonsterDetail";
@@ -33,6 +35,9 @@ type Selection = { kind: Section; id: string } | null;
 /** Personnages d'une campagne D&D 5e : PJ (création semi-automatisée, montée de niveau) et PNJ. */
 export function DndPersonnages({ campaignId, onBack, isMJ }: DndPersonnagesProps) {
   const currentUserId = useAuthStore((s) => s.session?.user?.id) ?? null;
+  const isMobile = useIsMobile();
+  // Mobile : liste des personnages, ou fiche ouverte par-dessus (comme les personnages COF).
+  const [mobileView, setMobileView] = useState<"list" | "detail">("list");
 
   const charactersQuery = useDndCharacters(campaignId);
   const saveCharacter = useSaveDndCharacter(campaignId);
@@ -76,7 +81,10 @@ export function DndPersonnages({ campaignId, onBack, isMJ }: DndPersonnagesProps
 
   const selectedPc = selection?.kind === "pj" ? (characters.find((c) => c.id === selection.id) ?? null) : null;
   const selectedNpc = selection?.kind === "pnj" ? (npcs.find((n) => n.id === selection.id) ?? null) : null;
-  const canEditPc = (c: DndCharacter) => isMJ || (!!currentUserId && c.user_id === currentUserId);
+  const isOwnPc = (c: DndCharacter) => !!currentUserId && c.user_id === currentUserId;
+  // Mobile : lecture seule, sauf le PJ du joueur (suivi en combat : PV, ressources…), même pour le MJ.
+  const canEditPc = (c: DndCharacter) => (isMobile ? isOwnPc(c) : isMJ || isOwnPc(c));
+  const canManageNpcs = isMJ && !isMobile;
 
   // Sous-classes de la classe du PJ affiché (ou en montée de niveau).
   const subclassClassId = (levelingUp ?? selectedPc)?.class_id ?? null;
@@ -203,59 +211,105 @@ export function DndPersonnages({ campaignId, onBack, isMJ }: DndPersonnagesProps
 
   const loadError = charactersQuery.error ?? npcsQuery.error;
 
+  const detail = (
+    <>
+      {selectedPc ? (
+        <DndCharacterSheetView
+          key={selectedPc.id}
+          character={selectedPc}
+          ctx={contextFor(selectedPc)}
+          spells={compendium.spells}
+          feats={feats}
+          playerName={pseudoOf(selectedPc.user_id)}
+          canEdit={canEditPc(selectedPc)}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={() => setIsFullscreen((f) => !f)}
+          onEdit={isMobile ? undefined : () => setPcWizard(selectedPc)}
+          onDelete={isMobile ? undefined : () => setPcToDelete(selectedPc)}
+          onLevelUp={() => setLevelingUp(selectedPc)}
+          mobile={isMobile}
+        />
+      ) : selectedNpc ? (
+        <DndMonsterDetail
+          key={selectedNpc.id}
+          monster={selectedNpc}
+          speciesName={npcSpeciesName(selectedNpc, species)}
+          backstory={selectedNpc.backstory}
+          isFullscreen={isFullscreen}
+          readOnly={!canManageNpcs}
+          onToggleFullscreen={() => setIsFullscreen((f) => !f)}
+          onEdit={canManageNpcs ? () => setNpcWizard(selectedNpc) : undefined}
+          onDelete={canManageNpcs ? () => setNpcToDelete(selectedNpc) : undefined}
+        />
+      ) : (
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+          <Users className="w-16 h-16 text-[#E3CCCD]/20 mb-6" />
+          <h2 className="font-serif text-2xl text-white tracking-widest uppercase mb-3 leading-none">Personnages</h2>
+          {loadError ? (
+            <p className="text-[13px] text-red-300 max-w-sm">Impossible de charger les personnages : {loadError.message}</p>
+          ) : (
+            <p className="text-[13px] text-white/50 font-light max-w-sm">
+              {characters.length || npcs.length ? "Sélectionnez un personnage dans la liste." : "Aucun personnage dans cette campagne."}
+            </p>
+          )}
+          {canCreatePc && !isMobile && (
+            <button
+              type="button"
+              onClick={() => setPcWizard("new")}
+              className="mt-5 flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3CCCD]/30 bg-[#29206A]/40 text-[12px] text-white hover:bg-white/10 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" /> {isMJ ? "Ajouter un PJ" : "Créer mon personnage"}
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+
   return (
     <>
-      <BookLayout spineTitle="Personnages" sidebar={sidebar} hideSidebar={isFullscreen}>
-        {selectedPc ? (
-          <DndCharacterSheetView
-            key={selectedPc.id}
-            character={selectedPc}
-            ctx={contextFor(selectedPc)}
-            spells={compendium.spells}
-            feats={feats}
-            playerName={pseudoOf(selectedPc.user_id)}
-            canEdit={canEditPc(selectedPc)}
-            isFullscreen={isFullscreen}
-            onToggleFullscreen={() => setIsFullscreen((f) => !f)}
-            onEdit={() => setPcWizard(selectedPc)}
-            onDelete={() => setPcToDelete(selectedPc)}
-            onLevelUp={() => setLevelingUp(selectedPc)}
-          />
-        ) : selectedNpc ? (
-          <DndMonsterDetail
-            key={selectedNpc.id}
-            monster={selectedNpc}
-            speciesName={npcSpeciesName(selectedNpc, species)}
-            backstory={selectedNpc.backstory}
-            isFullscreen={isFullscreen}
-            readOnly={!isMJ}
-            onToggleFullscreen={() => setIsFullscreen((f) => !f)}
-            onEdit={isMJ ? () => setNpcWizard(selectedNpc) : undefined}
-            onDelete={isMJ ? () => setNpcToDelete(selectedNpc) : undefined}
-          />
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
-            <Users className="w-16 h-16 text-[#E3CCCD]/20 mb-6" />
-            <h2 className="font-serif text-2xl text-white tracking-widest uppercase mb-3 leading-none">Personnages</h2>
-            {loadError ? (
-              <p className="text-[13px] text-red-300 max-w-sm">Impossible de charger les personnages : {loadError.message}</p>
-            ) : (
-              <p className="text-[13px] text-white/50 font-light max-w-sm">
-                {characters.length || npcs.length ? "Sélectionnez un personnage dans la liste." : "Aucun personnage dans cette campagne."}
-              </p>
-            )}
-            {canCreatePc && (
-              <button
-                type="button"
-                onClick={() => setPcWizard("new")}
-                className="mt-5 flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3CCCD]/30 bg-[#29206A]/40 text-[12px] text-white hover:bg-white/10 transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" /> {isMJ ? "Ajouter un PJ" : "Créer mon personnage"}
-              </button>
-            )}
+      {isMobile ? (
+        <div className="h-full min-h-0 flex flex-col relative">
+          {/* Bouton retour flottant (vue détail) */}
+          {mobileView === "detail" && (
+            <button
+              type="button"
+              onClick={() => setMobileView("list")}
+              className="fixed top-2 right-2 z-50 w-10 h-10 flex items-center justify-center rounded-full bg-[#29206A] border border-[#E3CCCD]/50 text-white shadow-[0_4px_20px_rgba(0,0,0,0.5)] backdrop-blur-md transition-all hover:bg-[#3a2d8a] hover:scale-105"
+              aria-label="Fermer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+
+          <div className="flex-1 min-h-0 overflow-hidden p-2">
+            <div className="relative h-full rounded-xl border border-[#E3CCCD]/18 bg-[#1E1941]/35 backdrop-blur-xl overflow-hidden">
+              <div className="absolute inset-1 border border-[#E3CCCD]/12 rounded-[10px] pointer-events-none" />
+              {mobileView === "list" ? (
+                // Mobile : lecture seule, pas de création (comme COF).
+                <PersonnageSidebar
+                  pjs={characters.map((c) => ({ id: c.id, name: c.name, image_url: c.image_url, stats: null }))}
+                  pnjs={npcs.map((n) => ({ id: n.id, name: n.name, image_url: n.image_url, stats: null }))}
+                  isLoading={charactersQuery.isLoading || (isMJ && npcsQuery.isLoading)}
+                  selectedId={selection?.id ?? null}
+                  mobileSummary
+                  defaultOpenSection={selection?.kind ?? "pj"}
+                  onSelect={(id, type) => {
+                    setSelection({ kind: type ?? "pj", id });
+                    setMobileView("detail");
+                  }}
+                />
+              ) : (
+                <div className="h-full min-h-0 flex flex-col overflow-hidden">{detail}</div>
+              )}
+            </div>
           </div>
-        )}
-      </BookLayout>
+        </div>
+      ) : (
+        <BookLayout spineTitle="Personnages" sidebar={sidebar} hideSidebar={isFullscreen}>
+          {detail}
+        </BookLayout>
+      )}
 
       {pcWizard && (
         <DndCharacterWizard
@@ -266,7 +320,10 @@ export function DndPersonnages({ campaignId, onBack, isMJ }: DndPersonnagesProps
           compendium={compendium}
           save={saveCharacter}
           initialData={pcWizard === "new" ? undefined : pcWizard}
-          onSuccess={(id) => setSelection({ kind: "pj", id })}
+          onSuccess={(id) => {
+            setSelection({ kind: "pj", id });
+            setMobileView("detail");
+          }}
           onClose={() => setPcWizard(null)}
         />
       )}
@@ -289,7 +346,10 @@ export function DndPersonnages({ campaignId, onBack, isMJ }: DndPersonnagesProps
           visibilityLabel="Cette campagne"
           speciesOptions={species}
           initialData={npcWizard === "new" ? undefined : npcWizard}
-          onSuccess={(id) => setSelection({ kind: "pnj", id })}
+          onSuccess={(id) => {
+            setSelection({ kind: "pnj", id });
+            setMobileView("detail");
+          }}
           onClose={() => setNpcWizard(null)}
         />
       )}
