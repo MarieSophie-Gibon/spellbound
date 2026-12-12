@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BookOpen, Check, Coffee, Minus, Pencil, Plus, Save, Trash2, X } from "lucide-react";
+import { BookOpen, Coffee, Minus, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { ModalLayout } from "@/components/ui/ModalLayout";
 import { Field, Pill, Toggle, lineInput } from "@/components/compendium/dnd/DndWizardKit";
 import { CharacterSpellPicker } from "@/components/personnage/dnd/characterParts";
@@ -30,6 +30,7 @@ export const USAGE_CHECKS_MAX = 20;
 /**
  * Une case par utilisation (ressource, emplacement de sort) : cochée = dépensée.
  * Cocher une case libre dépense une utilisation, décocher une case cochée en rend une.
+ * Losange magique (DA des bannières) : lumineux tant qu'il est disponible, éteint une fois utilisé.
  */
 export function UsageChecks({
   max,
@@ -46,10 +47,11 @@ export function UsageChecks({
   onChange: (used: number) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
+    <div role="group" aria-label={label} className="flex flex-wrap gap-0.5">
       {Array.from({ length: max }, (_, i) => {
         const spent = i < used;
         return (
+          // Zone de clic carrée de 28 px (confortable au doigt), losange dessiné à l'intérieur.
           <button
             key={i}
             type="button"
@@ -59,17 +61,24 @@ export function UsageChecks({
             title={disabled ? undefined : spent ? "Récupérer" : "Utiliser"}
             disabled={disabled}
             onClick={() => onChange(spent ? used - 1 : used + 1)}
-            className={`group/check relative w-6 h-6 rounded-md border flex items-center justify-center transition-all duration-200 disabled:cursor-default ${
-              spent
-                ? "border-[#E3CCCD]/80 bg-linear-to-br from-[#E3CCCD] to-[#b99bb8] shadow-[inset_0_1px_2px_rgba(30,25,65,0.45)]"
-                : "border-[#E3CCCD]/35 bg-[#1E1941]/50 shadow-[0_0_10px_rgba(167,139,250,0.18)] enabled:hover:border-[#E3CCCD]/70 enabled:hover:bg-[#29206A]/70"
-            }`}
+            className="group/check w-7 h-7 flex items-center justify-center rounded-md outline-none focus-visible:ring-1 focus-visible:ring-[#E3CCCD]/60 disabled:cursor-default"
           >
-            {spent ? (
-              <Check className="w-4 h-4 text-[#1E1941]" strokeWidth={3} />
-            ) : (
-              <span className="w-1.5 h-1.5 rotate-45 bg-[#E3CCCD]/45 group-hover/check:bg-[#E3CCCD]/90 transition-colors" />
-            )}
+            <span
+              aria-hidden
+              className={`relative w-4 h-4 rotate-45 border flex items-center justify-center transition-all duration-300 ${
+                spent
+                  ? "border-[#E3CCCD]/25 bg-[#E3CCCD]/10"
+                  : "border-[#E3CCCD]/85 bg-linear-to-br from-[#3a2d8a] to-[#1E1941] shadow-[0_0_8px_rgba(227,204,205,0.45),0_0_14px_rgba(167,139,250,0.25)] group-enabled/check:group-hover/check:scale-110 group-enabled/check:group-hover/check:shadow-[0_0_12px_rgba(227,204,205,0.7),0_0_20px_rgba(167,139,250,0.4)]"
+              }`}
+            >
+              {spent ? (
+                // Magie dépensée : éclat éteint.
+                <span className="w-1 h-1 bg-[#E3CCCD]/25" />
+              ) : (
+                // Magie disponible : éclat lumineux.
+                <span className="w-1.5 h-1.5 bg-[#E3CCCD] shadow-[0_0_6px_2px_rgba(227,204,205,0.7)] group-enabled/check:group-hover/check:bg-white transition-colors" />
+              )}
+            </span>
           </button>
         );
       })}
