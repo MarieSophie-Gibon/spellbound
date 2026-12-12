@@ -37,6 +37,7 @@ import {
   DndMonstersSidebarList,
   DndSpellsSidebarSummary,
 } from "@/components/compendium/dnd/DndCompendiumContent";
+import { DndCompendiumMobile } from "@/components/compendium/dnd/DndCompendiumMobile";
 
 interface CompendiumProps {
   onBack: () => void;
@@ -64,6 +65,12 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
   const [dndSelectedSpeciesId, setDndSelectedSpeciesId] = useState<string | null>(null);
   const [dndSelectedClassId, setDndSelectedClassId] = useState<string | null>(null);
   const [dndSelectedMonsterId, setDndSelectedMonsterId] = useState<string | null>(null);
+  // Mobile : vrai quand le contenu D&D (fiche, liste de sorts…) est ouvert par-dessus la liste.
+  const [dndMobileContentOpen, setDndMobileContentOpen] = useState(false);
+  const closeDndMobileContent = () => {
+    setDndMobileContentOpen(false);
+    setIsFullscreen(false);
+  };
   // Comme pour le bestiaire COF : un joueur ne voit pas les monstres propres à la campagne.
   const hideDndCampaignMonsters = !!campaignId && !isOwner;
 
@@ -460,9 +467,66 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
     </div>
   );
 
+  const dndContent = (
+    <DndCompendiumContent
+      section={dndSection}
+      campaignId={campaignId}
+      readOnly={readOnly}
+      isFullscreen={isFullscreen}
+      onToggleFullscreen={() => setIsFullscreen((f) => !f)}
+      createSection={dndCreateSection}
+      onCreateClose={() => setDndCreateSection(null)}
+      selectedSpeciesId={dndSelectedSpeciesId}
+      onSelectSpecies={setDndSelectedSpeciesId}
+      selectedClassId={dndSelectedClassId}
+      onSelectClass={setDndSelectedClassId}
+      selectedMonsterId={dndSelectedMonsterId}
+      onSelectMonster={setDndSelectedMonsterId}
+      hideCampaignMonsters={hideDndCampaignMonsters}
+    />
+  );
+
   return (
     <>
-      {isMobile ? (
+      {isMobile && effectiveSystem === 'DND5E' ? (
+        <div className="flex-1 min-h-0 flex flex-col">
+          {showSystemTabs && !dndMobileContentOpen && (
+            <div className="shrink-0 px-4 pt-3">
+              <SystemTabs value={selectedSystem} onChange={setSelectedSystem} />
+            </div>
+          )}
+          <DndCompendiumMobile
+            mode={isBestiaireOnly ? "bestiaire" : "compendium"}
+            campaignId={campaignId}
+            hideCampaignMonsters={hideDndCampaignMonsters}
+            showListInView={!dndMobileContentOpen}
+            onSectionChange={setDndSection}
+            onSelectClass={(id) => { setDndSelectedClassId(id); setDndMobileContentOpen(true); }}
+            onSelectSpecies={(id) => { setDndSelectedSpeciesId(id); setDndMobileContentOpen(true); }}
+            onSelectMonster={(id) => { setDndSection("bestiaire"); setDndSelectedMonsterId(id); setDndMobileContentOpen(true); }}
+            onOpenSection={() => setDndMobileContentOpen(true)}
+            onBackToList={closeDndMobileContent}
+          >
+            {dndContent}
+          </DndCompendiumMobile>
+        </div>
+      ) : isMobile && effectiveSystem !== 'COF' ? (
+        <div className="flex-1 min-h-0 flex flex-col">
+          {showSystemTabs && (
+            <div className="shrink-0 px-4 pt-3">
+              <SystemTabs value={selectedSystem} onChange={setSelectedSystem} />
+            </div>
+          )}
+          <CompendiumSystemSwitcher system={effectiveSystem} cofContent={<></>} />
+        </div>
+      ) : isMobile ? (
+        <div className="flex-1 min-h-0 flex flex-col">
+        {/* Hors campagne, le mobile doit aussi pouvoir passer d'un système à l'autre. */}
+        {showSystemTabs && showMobileList && (
+          <div className="shrink-0 px-4 pt-3">
+            <SystemTabs value={selectedSystem} onChange={setSelectedSystem} />
+          </div>
+        )}
         <CompendiumMobile
           title={isBestiaireOnly ? "Bestiaire" : "Compendium"}
           sections={availableSections}
@@ -571,30 +635,14 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
             </div>
           )}
         </CompendiumMobile>
+        </div>
       ) : (
       <BookLayout spineTitle={isBestiaireOnly ? "Bestiaire" : "Compendium"} sidebar={sidebar} hideSidebar={isFullscreen} onOutsideClick={onBack}>
         {effectiveSystem !== 'COF' ? (
           <CompendiumSystemSwitcher
             system={effectiveSystem}
             cofContent={<></>}
-            dnd5eContent={
-              <DndCompendiumContent
-                section={dndSection}
-                campaignId={campaignId}
-                readOnly={readOnly}
-                isFullscreen={isFullscreen}
-                onToggleFullscreen={() => setIsFullscreen((f) => !f)}
-                createSection={dndCreateSection}
-                onCreateClose={() => setDndCreateSection(null)}
-                selectedSpeciesId={dndSelectedSpeciesId}
-                onSelectSpecies={setDndSelectedSpeciesId}
-                selectedClassId={dndSelectedClassId}
-                onSelectClass={setDndSelectedClassId}
-                selectedMonsterId={dndSelectedMonsterId}
-                onSelectMonster={setDndSelectedMonsterId}
-                hideCampaignMonsters={hideDndCampaignMonsters}
-              />
-            }
+            dnd5eContent={dndContent}
           />
         ) : activeSection === 'peuples' && selectedPeuple ? (
           <PeupleDetail

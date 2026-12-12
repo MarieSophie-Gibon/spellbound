@@ -116,8 +116,24 @@ export function DndClassDetail({
     if (highlightTimer.current) clearTimeout(highlightTimer.current);
   }, []);
 
+  // Mobile (compact) : libellé au-dessus de la valeur, la colonne à côté de l'illustration est étroite.
+  const baseTraits = (compact: boolean) => (
+    <>
+      <StatRow compact={compact} label="Caractéristique principale" value={formatPrimaryAbilities(cls.primary_abilities)} />
+      <StatRow compact={compact} label="Dé de vie" value={`${cls.hit_die} par niveau de ${cls.name}`} />
+      <StatRow compact={compact} label="Jets de sauvegarde" value={formatSavingThrows(cls.saving_throws)} />
+      <StatRow compact={compact} label="Compétences" value={formatSkillChoices(cls.skill_choice_count, cls.skill_options)} />
+      <StatRow compact={compact} label="Armes" value={formatWeaponTrainings(cls.weapon_trainings, cls.weapon_note)} />
+      <StatRow compact={compact} label="Formation aux armures" value={formatArmorTrainings(cls.armor_training) || "Aucune"} />
+      {cls.is_spellcaster && cls.spellcasting_ability && (
+        <StatRow compact={compact} label="Caractéristique d'incantation" value={DND_ABILITY_LABELS[cls.spellcasting_ability]} />
+      )}
+      <StatRow compact={compact} label="Équipement de départ" value={formatStartingEquipment(cls.starting_equipment, equipmentNames)} wide />
+    </>
+  );
+
   return (
-    <div ref={rootRef} className="flex-1 flex flex-col h-full min-h-0 p-3 md:p-5 overflow-y-auto scrollbar-thin scrollbar-thumb-white/10">
+    <div ref={rootRef}className="flex-1 flex flex-col h-full min-h-0 p-3 md:p-5 overflow-y-auto scrollbar-thin scrollbar-thumb-white/10">
       {/* HEADER */}
       <div className="border-b border-[#E3CCCD]/20 pb-3 mb-3 shrink-0 space-y-2">
         <div className="flex items-center justify-between gap-3">
@@ -169,16 +185,24 @@ export function DndClassDetail({
       </div>
 
       <div className="space-y-3 flex-1">
-        {/* ILLUSTRATION + DESCRIPTION */}
+        {/* ILLUSTRATION + DESCRIPTION (mobile : illustration + traits de base côte à côte, description dessous) */}
         <div className="flex flex-col sm:flex-row gap-3 items-stretch">
-          <div className="w-44 h-66 shrink-0 self-center sm:self-start rounded-2xl relative border border-white/10 overflow-hidden">
-            {cls.image_url ? (
-              <MagicCard imageUrl={cls.image_url} title={cls.name} size="fluid" className="w-full! h-full!" />
-            ) : (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-                <ImageIcon className="w-10 h-10 text-white/10" />
-              </div>
-            )}
+          <div className="flex gap-3 items-start sm:contents">
+            <div className="w-32 h-48 sm:w-44 sm:h-66 shrink-0 self-start rounded-2xl relative border border-white/10 overflow-hidden">
+              {cls.image_url ? (
+                <MagicCard imageUrl={cls.image_url} title={cls.name} size="fluid" className="w-full! h-full!" />
+              ) : (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                  <ImageIcon className="w-10 h-10 text-white/10" />
+                </div>
+              )}
+            </div>
+
+            {/* Même hauteur que l'illustration, on fait défiler le reste. */}
+            <div className="sm:hidden flex-1 min-w-0 h-48 overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 border border-dashed border-[#E3CCCD]/25 rounded-2xl p-3 text-[12px] text-white/90">
+              <p className="text-[9px] uppercase tracking-widest text-[#E3CCCD]/65 mb-2">Traits de base</p>
+              <div className="space-y-2">{baseTraits(true)}</div>
+            </div>
           </div>
 
           <div className="w-full flex-1 sm:max-h-66 overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 bg-[#1E1941]/40 border border-[#E3CCCD]/20 rounded-2xl p-3 flex gap-4 text-[13px] font-light text-white/90 leading-relaxed shadow-inner">
@@ -190,18 +214,12 @@ export function DndClassDetail({
         </div>
 
         {/* TRAITS DE BASE */}
-        <Section title="Traits de base" variant="dashed" open={isOpen("traits")} onToggle={() => toggleSection("traits")}>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 text-[13px] text-white/90">
-            <StatRow label="Caractéristique principale" value={formatPrimaryAbilities(cls.primary_abilities)} />
-            <StatRow label="Dé de vie" value={`${cls.hit_die} par niveau de ${cls.name}`} />
-            <StatRow label="Jets de sauvegarde" value={formatSavingThrows(cls.saving_throws)} />
-            <StatRow label="Compétences" value={formatSkillChoices(cls.skill_choice_count, cls.skill_options)} />
-            <StatRow label="Armes" value={formatWeaponTrainings(cls.weapon_trainings, cls.weapon_note)} />
-            <StatRow label="Formation aux armures" value={formatArmorTrainings(cls.armor_training) || "Aucune"} />
-            {cls.is_spellcaster && cls.spellcasting_ability && <StatRow label="Caractéristique d'incantation" value={DND_ABILITY_LABELS[cls.spellcasting_ability]} />}
-            <StatRow label="Équipement de départ" value={formatStartingEquipment(cls.starting_equipment, equipmentNames)} wide />
-          </div>
-        </Section>
+        {/* Mobile : les traits de base sont à droite de l'illustration (plus haut). */}
+        <div className="hidden sm:block">
+          <Section title="Traits de base" variant="dashed" open={isOpen("traits")} onToggle={() => toggleSection("traits")}>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 text-[13px] text-white/90">{baseTraits(false)}</div>
+          </Section>
+        </div>
 
         {/* TABLEAU D'ÉVOLUTION */}
         <Section title={`Évolution du ${cls.name.toLowerCase() || "personnage"}`} open={isOpen("evolution")} onToggle={() => toggleSection("evolution")}>
@@ -306,7 +324,15 @@ function Section({
 }
 
 
-function StatRow({ label, value, wide }: { label: string; value?: string | null; wide?: boolean }) {
+function StatRow({ label, value, wide, compact = false }: { label: string; value?: string | null; wide?: boolean; compact?: boolean }) {
+  if (compact) {
+    return (
+      <div className="min-w-0">
+        <p className="font-bold">{label}</p>
+        <p className="font-light wrap-break-word">{value || "N/A"}</p>
+      </div>
+    );
+  }
   return (
     <div className={`flex gap-2 ${wide ? "md:col-span-2" : ""}`}>
       <span className="font-bold shrink-0">• {label} :</span>

@@ -19,12 +19,23 @@ interface DndSpeciesDetailProps {
 /** Fiche complète d'une espèce, même présentation que la fiche d'un peuple COF. */
 export function DndSpeciesDetail({ species, spells, isFullscreen, readOnly, onToggleFullscreen, onEdit, onDelete }: DndSpeciesDetailProps) {
   const canEdit = !readOnly && (onEdit || onDelete);
+  // Mobile (compact) : libellé au-dessus de la valeur, la colonne à côté de la carte est étroite.
+  const speciesStats = (compact: boolean) => (
+    <>
+      <StatRow compact={compact} label="Type de créature" value={creatureTypeLabel(species.creature_type)} />
+      <StatRow compact={compact} label="Catégorie de taille" value={formatSizes(species.sizes)} hint={species.sizes.length > 1 ? SPECIES_SIZE_CHOICE_RULE : undefined} />
+      <StatRow compact={compact} label="Vitesse" value={formatSpeed(species.speed_m)} />
+    </>
+  );
 
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 p-3 md:p-5 overflow-y-auto scrollbar-thin scrollbar-thumb-white/10">
       {/* HEADER */}
       <div className="flex items-center justify-between gap-3 border-b border-[#E3CCCD]/20 pb-3 mb-3 shrink-0">
-        <h1 className="font-serif text-2xl md:text-3xl text-white tracking-wider min-w-0 wrap-break-word">{species.name}</h1>
+        <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
+          <h1 className="font-serif text-2xl md:text-3xl text-white tracking-wider min-w-0 wrap-break-word">{species.name}</h1>
+          {species.source_book && <span className="text-[11px] italic text-white/35">{species.source_book}</span>}
+        </div>
         {(onToggleFullscreen || canEdit) && (
           <div className="flex items-center gap-1 shrink-0 bg-[#1E1941]/80 border border-[#E3CCCD]/20 rounded-full px-2 py-1.5 backdrop-blur-md shadow-xl">
             {onToggleFullscreen && (
@@ -55,16 +66,23 @@ export function DndSpeciesDetail({ species, spells, isFullscreen, readOnly, onTo
       </div>
 
       <div className="space-y-3 flex-1">
-        {/* ILLUSTRATION + DESCRIPTION */}
+        {/* ILLUSTRATION + DESCRIPTION (mobile : illustration + traits d'espèce côte à côte, description dessous) */}
         <div className="flex flex-col sm:flex-row gap-3 items-stretch">
-          <div className="w-44 h-66 shrink-0 self-center sm:self-start rounded-2xl relative border border-white/10 overflow-hidden">
-            {species.image_url ? (
-              <MagicCard imageUrl={species.image_url} title={species.name} size="fluid" className="w-full! h-full!" />
-            ) : (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-                <ImageIcon className="w-10 h-10 text-white/10" />
-              </div>
-            )}
+          <div className="flex gap-3 items-stretch sm:contents">
+            <div className="w-32 h-48 sm:w-44 sm:h-66 shrink-0 self-start rounded-2xl relative border border-white/10 overflow-hidden">
+              {species.image_url ? (
+                <MagicCard imageUrl={species.image_url} title={species.name} size="fluid" className="w-full! h-full!" />
+              ) : (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                  <ImageIcon className="w-10 h-10 text-white/10" />
+                </div>
+              )}
+            </div>
+
+            <div className="sm:hidden flex-1 min-w-0 border border-dashed border-[#E3CCCD]/25 rounded-2xl p-3 text-[12px] text-white/90">
+              <p className="text-[9px] uppercase tracking-widest text-[#E3CCCD]/65 mb-2">Traits d'espèce</p>
+              <div className="space-y-2">{speciesStats(true)}</div>
+            </div>
           </div>
 
           <div className="w-full flex-1 sm:max-h-66 overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 bg-[#1E1941]/40 border border-[#E3CCCD]/20 rounded-2xl p-3 flex gap-4 text-[13px] font-light text-white/90 leading-relaxed shadow-inner">
@@ -76,14 +94,9 @@ export function DndSpeciesDetail({ species, spells, isFullscreen, readOnly, onTo
         </div>
 
         {/* TRAITS D'ESPÈCE */}
-        <div className="border border-dashed border-[#E3CCCD]/25 rounded-2xl p-5 text-[13px] text-white/90">
+        <div className="hidden sm:block border border-dashed border-[#E3CCCD]/25 rounded-2xl p-5 text-[13px] text-white/90">
           <p className="text-[9px] uppercase tracking-widest text-[#E3CCCD]/65 mb-3">Traits d'espèce</p>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">
-            <StatRow label="Type de créature" value={creatureTypeLabel(species.creature_type)} />
-            <StatRow label="Catégorie de taille" value={formatSizes(species.sizes)} hint={species.sizes.length > 1 ? SPECIES_SIZE_CHOICE_RULE : undefined} />
-            <StatRow label="Vitesse" value={formatSpeed(species.speed_m)} />
-            <StatRow label="Source" value={species.source_book} />
-          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">{speciesStats(false)}</div>
         </div>
 
         {/* TRAITS SPÉCIAUX */}
@@ -96,7 +109,16 @@ export function DndSpeciesDetail({ species, spells, isFullscreen, readOnly, onTo
   );
 }
 
-function StatRow({ label, value, hint }: { label: string; value?: string | null; hint?: string }) {
+function StatRow({ label, value, hint, compact = false }: { label: string; value?: string | null; hint?: string; compact?: boolean }) {
+  if (compact) {
+    return (
+      <div className="min-w-0">
+        <p className="font-bold">{label}</p>
+        <p className="font-light wrap-break-word">{value || "N/A"}</p>
+        {hint && <p className="text-[10px] text-white/40 italic mt-0.5">{hint}</p>}
+      </div>
+    );
+  }
   return (
     <div>
       <div className="flex gap-2">

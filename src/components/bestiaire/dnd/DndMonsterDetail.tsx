@@ -76,9 +76,9 @@ export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFull
       </div>
 
       <div className="space-y-3 flex-1">
-        {/* ILLUSTRATION + DESCRIPTION */}
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch">
-          <div className="w-44 h-66 shrink-0 self-center sm:self-start rounded-2xl relative border border-white/10 overflow-hidden">
+        {/* ILLUSTRATION + DESCRIPTION + COMBAT (côte à côte, y compris en mobile) */}
+        <div className="flex flex-row gap-3 items-stretch">
+          <div className="w-32 h-48 sm:w-44 sm:h-66 shrink-0 self-start rounded-2xl relative border border-white/10 overflow-hidden">
             {monster.image_url ? (
               <MagicCard imageUrl={monster.image_url} imageFrame={monster.card_frame} title={monster.name} size="fluid" className="w-full! h-full!" />
             ) : (
@@ -89,9 +89,9 @@ export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFull
           </div>
 
           {/* Même hauteur que l'illustration : la description occupe l'espace laissé par l'encart de combat. */}
-          <div className="w-full flex-1 min-w-0 flex flex-col gap-3 sm:h-66">
+          <div className="flex-1 min-w-0 flex flex-col gap-2 sm:gap-3 sm:h-66">
             {/* DESCRIPTION */}
-            <div className="flex-1 min-h-0 max-h-60 sm:max-h-none overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 bg-[#1E1941]/40 border border-[#E3CCCD]/20 rounded-2xl p-3 flex gap-4 text-[13px] font-light text-white/90 leading-relaxed shadow-inner">
+            <div className="flex-1 min-h-0 max-h-32 sm:max-h-none overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 bg-[#1E1941]/40 border border-[#E3CCCD]/20 rounded-2xl p-2.5 sm:p-3 flex gap-2 sm:gap-4 text-[12px] sm:text-[13px] font-light text-white/90 leading-relaxed shadow-inner">
               <div className="shrink-0 mt-0.5">
                 <span className="text-[#E3CCCD]">✧</span>
               </div>
@@ -99,10 +99,10 @@ export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFull
             </div>
 
             {/* COMBAT : CA, initiative, vitesse, PV */}
-            <div className="shrink-0 bg-[#29206A]/20 border border-[#E3CCCD]/20 rounded-2xl p-3 space-y-3 shadow-inner">
+            <div className="shrink-0 bg-[#29206A]/20 border border-[#E3CCCD]/20 rounded-2xl p-2.5 sm:p-3 space-y-2 sm:space-y-3 shadow-inner">
               <HitPointsGauge hitPoints={monster.hit_points} hitDice={monster.hit_dice} />
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                 <CombatChip icon={Shield} label="Classe d'armure" value={String(monster.armor_class)} />
                 <CombatChip icon={Zap} label="Initiative" value={formatInitiative(monster.initiative)} />
                 <CombatChip icon={Footprints} label="Vitesse" value={monster.speed || "—"} />
@@ -172,11 +172,12 @@ export function DndMonsterDetail({ monster, isFullscreen, readOnly, onToggleFull
 
 function CombatChip({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-white/10 bg-[#1E1941]/50 px-2.5 py-2 min-w-0" title={label}>
+    <div className="rounded-xl border border-white/10 bg-[#1E1941]/50 px-1.5 py-1.5 sm:px-2.5 sm:py-2 min-w-0" title={label}>
+      {/* Mobile : colonne étroite à côté de l'illustration, l'icône suffit (libellé en infobulle). */}
       <p className="flex items-center gap-1.5 text-[9px] uppercase tracking-widest text-[#E3CCCD]/60">
-        <Icon className="w-3 h-3 shrink-0" /> <span className="truncate">{label}</span>
+        <Icon className="w-3 h-3 shrink-0" aria-label={label} /> <span className="hidden sm:inline truncate">{label}</span>
       </p>
-      <p className="font-serif text-lg text-white leading-tight mt-0.5 wrap-break-word">{value}</p>    </div>
+      <p className="font-serif text-[13px] sm:text-lg text-white leading-tight mt-0.5 wrap-break-word">{value}</p>    </div>
   );
 }
 
