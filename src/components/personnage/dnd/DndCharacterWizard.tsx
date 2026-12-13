@@ -1,5 +1,7 @@
 import { AppSelect } from "@/components/ui/AppSelect";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { MagicCard } from "@/components/ui/MagicCard";
+import { DndFeatureCardList } from "@/components/compendium/dnd/DndFeatureViews";
 import { Dices, Minus, Plus, Sparkles, TriangleAlert } from "lucide-react";
 import { RecapField, RecapGrid, RecapImage, RecapSection, WizardRecap } from "@/components/compendium/cof/WizardRecap";
 import { DndImageFramer } from "@/components/compendium/dnd/DndImageFramer";
@@ -54,13 +56,13 @@ import {
   validateCharacterOrigins,
 } from "@/types/dnd/characters";
 import type { DndClass } from "@/types/dnd/classes";
-import { formatArmorTrainings, formatPrimaryAbilities, formatSavingThrows, formatStartingEquipment, formatWeaponTrainings, startingOptionLetter } from "@/types/dnd/classes";
+import { classUsesColumns, formatArmorTrainings, formatPrimaryAbilities, formatSavingThrows, formatStartingEquipment, formatWeaponTrainings, startingOptionLetter } from "@/types/dnd/classes";
 import type { DndEquipment } from "@/types/dnd/equipment";
 import { formatPrice } from "@/types/dnd/equipment";
 import { DND_MAX_CHARACTER_LEVEL } from "@/types/dnd/features";
 import { abilityModifier, formatBonus } from "@/types/dnd/monsters";
 import type { DndSpecies } from "@/types/dnd/species";
-import { formatSizes, formatSpeed, sizeLabel } from "@/types/dnd/species";
+import { creatureTypeLabel, formatSizes, formatSpeed, sizeLabel } from "@/types/dnd/species";
 import type { DndSpell } from "@/types/dnd/spells";
 import { DND_ABILITY_LABELS } from "@/types/dnd/spells";
 
@@ -186,54 +188,31 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
             {compendium.classes.length === 0 ? (
               <p className="text-[12px] text-white/40 italic">Aucune classe dans le compendium.</p>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-                {compendium.classes.map((c) => {
-                  const active = c.id === draft.class_id;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => pickClass(c)}
-                      aria-pressed={active}
-                      className={`text-left rounded-xl border px-3 py-2.5 transition-all ${active ? "border-[#E3CCCD]/60 bg-[#E3CCCD]/12" : "border-white/10 hover:border-white/25 hover:bg-white/5"}`}
-                    >
-                      <p className={`font-serif text-[15px] ${active ? "text-[#E3CCCD]" : "text-white"}`}>{c.name}</p>
-                      <p className="text-[11px] text-white/45">
-                        {formatPrimaryAbilities(c.primary_abilities) || "—"} · {c.hit_die}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
+              <ChoiceWithSummary items={compendium.classes} selected={cls} onPick={pickClass} emptyLabel="Sélectionnez une classe">
+                {(c) => (
+                  <>
+                    {c.description && <p className="text-[11px] text-white/50 leading-relaxed whitespace-pre-wrap">{c.description}</p>}
+                    <div className="space-y-1 text-[11px] text-white/60">
+                      <SummaryRow label="Caract. principale" value={formatPrimaryAbilities(c.primary_abilities)} />
+                      <SummaryRow label="Dé de vie" value={c.hit_die} />
+                      <SummaryRow label="Jets de sauvegarde" value={formatSavingThrows(c.saving_throws)} />
+                      <SummaryRow label="Armes" value={formatWeaponTrainings(c.weapon_trainings, c.weapon_note)} />
+                      <SummaryRow label="Armures" value={formatArmorTrainings(c.armor_training) || "Aucune"} />
+                      {c.is_spellcaster && c.spellcasting_ability && <SummaryRow label="Incantation" value={DND_ABILITY_LABELS[c.spellcasting_ability]} />}
+                      {c.resource_name && <SummaryRow label="Ressource" value={c.resource_name} />}
+                    </div>
+                    <SummaryFeatures
+                      title={`Aptitudes jusqu'au niveau ${draft.level}`}
+                      features={c.features.filter((f) => f.level <= draft.level)}
+                      spells={compendium.spells}
+                      resourceName={c.resource_name}
+                      usesColumns={classUsesColumns(c)}
+                    />
+                  </>
+                )}
+              </ChoiceWithSummary>
             )}
           </Field>
-
-          {cls && (
-            <div className="rounded-xl border border-white/10 bg-white/3 px-4 py-3 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-1.5 text-[12px] text-white/75">
-              <p>
-                <span className="text-white/45">Dé de vie :</span> {cls.hit_die}
-              </p>
-              <p>
-                <span className="text-white/45">Jets de sauvegarde :</span> {formatSavingThrows(cls.saving_throws) || "—"}
-              </p>
-              <p>
-                <span className="text-white/45">Armes :</span> {formatWeaponTrainings(cls.weapon_trainings, cls.weapon_note) || "—"}
-              </p>
-              <p>
-                <span className="text-white/45">Armures :</span> {formatArmorTrainings(cls.armor_training) || "Aucune"}
-              </p>
-              {cls.is_spellcaster && cls.spellcasting_ability && (
-                <p>
-                  <span className="text-white/45">Incantation :</span> {DND_ABILITY_LABELS[cls.spellcasting_ability]}
-                </p>
-              )}
-              {cls.resource_name && (
-                <p>
-                  <span className="text-white/45">Ressource :</span> {cls.resource_name}
-                </p>
-              )}
-            </div>
-          )}
 
           <Field
             label="Niveau de départ"
@@ -305,42 +284,34 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
           )}
 
           <Field label="Espèce *" hint="Elle détermine la taille, la vitesse et des traits particuliers.">
-            <div className="flex flex-wrap gap-1.5">
-              {compendium.species.map((s) => (
-                <Pill key={s.id} active={s.id === draft.species_id} onClick={() => pickSpecies(s)}>
-                  {s.name}
-                </Pill>
-              ))}
-              {compendium.species.length === 0 && <p className="text-[12px] text-white/40 italic">Aucune espèce dans le compendium.</p>}
-            </div>
+            {compendium.species.length === 0 ? (
+              <p className="text-[12px] text-white/40 italic">Aucune espèce dans le compendium.</p>
+            ) : (
+              <ChoiceWithSummary items={compendium.species} selected={species} onPick={pickSpecies} emptyLabel="Sélectionnez une espèce">
+                {(s) => (
+                  <>
+                    {s.description && <p className="text-[11px] text-white/50 leading-relaxed whitespace-pre-wrap">{s.description}</p>}
+                    <div className="space-y-1 text-[11px] text-white/60">
+                      <SummaryRow label="Type de créature" value={creatureTypeLabel(s.creature_type)} />
+                      <SummaryRow label="Taille" value={formatSizes(s.sizes)} />
+                      <SummaryRow label="Vitesse" value={formatSpeed(s.speed_m)} />
+                    </div>
+                    {s.sizes.length > 1 && (
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="text-white/35">Taille du personnage ·</span>
+                        {s.sizes.map((size) => (
+                          <Pill key={size} active={draft.size === size} onClick={() => update("size", size)}>
+                            {sizeLabel(size)}
+                          </Pill>
+                        ))}
+                      </div>
+                    )}
+                    <SummaryFeatures title="Traits spéciaux" features={s.traits} spells={compendium.spells} noun="trait" />
+                  </>
+                )}
+              </ChoiceWithSummary>
+            )}
           </Field>
-          {species && (
-            <div className="rounded-xl border border-white/10 bg-white/3 px-4 py-3 space-y-2 text-[12px] text-white/75">
-              <div className="flex flex-wrap gap-x-8 gap-y-1">
-                <p>
-                  <span className="text-white/45">Taille :</span> {formatSizes(species.sizes)}
-                </p>
-                <p>
-                  <span className="text-white/45">Vitesse :</span> {formatSpeed(species.speed_m)}
-                </p>
-              </div>
-              {species.traits.length > 0 && (
-                <p>
-                  <span className="text-white/45">Traits :</span> {species.traits.map((t) => (t.level > 1 ? `${t.title} (niv. ${t.level})` : t.title)).join(", ")}
-                </p>
-              )}
-              {species.sizes.length > 1 && (
-                <div className="flex items-center gap-2 pt-1">
-                  <span className="text-white/45">Taille du personnage :</span>
-                  {species.sizes.map((s) => (
-                    <Pill key={s} active={draft.size === s} onClick={() => update("size", s)}>
-                      {sizeLabel(s)}
-                    </Pill>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
 
           {cls && (
             <Field
@@ -675,6 +646,83 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
         </WizardRecap>
       )}
     </DndWizardShell>
+  );
+}
+
+// ── Choix avec card résumé (même présentation que le wizard PJ COF) ────
+
+/** Liste des choix à gauche ; à droite, la card de l'élément choisi (illustration + résumé). */
+function ChoiceWithSummary<T extends { id: string; name: string; image_url: string | null }>({
+  items,
+  selected,
+  onPick,
+  emptyLabel,
+  children,
+}: {
+  items: T[];
+  selected: T | null;
+  onPick: (item: T) => void;
+  emptyLabel: string;
+  children: (item: T) => ReactNode;
+}) {
+  return (
+    <div className="flex gap-3">
+      <div className="flex flex-col gap-1 w-44 shrink-0 max-h-102 overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 pr-1">
+        {items.map((item) => {
+          const active = item.id === selected?.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onPick(item)}
+              aria-pressed={active}
+              className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-all text-left ${active ? "border-[#E3CCCD]/50 bg-[#E3CCCD]/8 text-[#E3CCCD]" : "border-white/10 bg-white/3 hover:border-white/20 hover:bg-white/5 text-white/60"}`}
+            >
+              <div className="w-6 h-6 rounded-md overflow-hidden shrink-0 bg-white/8 flex items-center justify-center">
+                {item.image_url ? <img src={item.image_url} alt="" className="w-full h-full object-cover opacity-80" /> : <span className="text-white/15 text-xs">◈</span>}
+              </div>
+              <span className="text-[12px] font-medium flex-1 min-w-0 truncate">{item.name}</span>
+              {active && <span className="text-[#E3CCCD]/60 text-[10px] shrink-0">✓</span>}
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex-1 min-w-0">
+        {selected ? (
+          <div className="flex gap-4 p-3 rounded-xl border border-white/12 bg-white/4">
+            <div className="pointer-events-none shrink-0 hidden md:block">
+              <MagicCard title={selected.name} imageUrl={selected.image_url} />
+            </div>
+            <div className="flex-1 min-w-0 space-y-3 py-1 overflow-y-auto max-h-95 scrollbar-thin scrollbar-thumb-white/10 pr-1">
+              <p className="font-serif text-lg text-[#E3CCCD] md:hidden">{selected.name}</p>
+              {children(selected)}
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-center h-full rounded-xl border border-white/8 bg-white/2 min-h-28">
+            <p className="text-[12px] text-white/20 italic">{emptyLabel}</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SummaryRow({ label, value }: { label: string; value: string | null | undefined }) {
+  return (
+    <p>
+      <span className="text-white/30">{label} ·</span> {value || "—"}
+    </p>
+  );
+}
+
+function SummaryFeatures({ title, ...props }: { title: string } & Omit<ComponentProps<typeof DndFeatureCardList>, "emptyLabel">) {
+  if (props.features.length === 0) return null;
+  return (
+    <div className="space-y-1.5 pt-2 border-t border-white/8">
+      <p className="text-[10px] uppercase tracking-[0.12em] text-[#E3CCCD]/50">{title}</p>
+      <DndFeatureCardList {...props} emptyLabel="" />
+    </div>
   );
 }
 
