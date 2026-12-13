@@ -257,31 +257,25 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
       {stepIndex === 1 && (
         <div className="space-y-8 animate-in slide-in-from-right-4 fade-in">
           <Field label="Historique *" hint="La place et l'occupation les plus formatrices du parcours du personnage.">
-            <div className="flex flex-wrap gap-1.5">
-              {compendium.backgrounds.map((b) => (
-                <Pill key={b.id} active={b.id === draft.background_id} onClick={() => pickBackground(b)}>
-                  {b.name}
-                </Pill>
-              ))}
-              {compendium.backgrounds.length === 0 && <p className="text-[12px] text-white/40 italic">Aucun historique dans le compendium.</p>}
-            </div>
+            {compendium.backgrounds.length === 0 ? (
+              <p className="text-[12px] text-white/40 italic">Aucun historique dans le compendium.</p>
+            ) : (
+              <ChoiceWithSummary items={compendium.backgrounds} selected={background} onPick={pickBackground} emptyLabel="Sélectionnez un historique" illustrated={false}>
+                {(b) => (
+                  <>
+                    {b.description && <p className="text-[11px] text-white/50 leading-relaxed whitespace-pre-wrap">{b.description}</p>}
+                    <div className="space-y-1 text-[11px] text-white/60">
+                      <SummaryRow label="Caractéristiques" value={b.ability_scores.map((a) => DND_ABILITY_LABELS[a]).join(", ")} />
+                      <SummaryRow label="Don" value={b.feat?.name} />
+                      <SummaryRow label="Compétences" value={b.skill_proficiencies.map(skillLabel).join(", ")} />
+                      <SummaryRow label="Outils" value={b.tool_proficiency} />
+                      <SummaryRow label="Équipement" value={b.equipment} />
+                    </div>
+                  </>
+                )}
+              </ChoiceWithSummary>
+            )}
           </Field>
-          {background && (
-            <div className="rounded-xl border border-white/10 bg-white/3 px-4 py-3 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-1.5 text-[12px] text-white/75">
-              <p>
-                <span className="text-white/45">Caractéristiques :</span> {background.ability_scores.map((a) => DND_ABILITY_LABELS[a]).join(", ")}
-              </p>
-              <p>
-                <span className="text-white/45">Don :</span> {background.feat?.name ?? "—"}
-              </p>
-              <p>
-                <span className="text-white/45">Compétences :</span> {background.skill_proficiencies.map(skillLabel).join(", ") || "—"}
-              </p>
-              <p>
-                <span className="text-white/45">Outils :</span> {background.tool_proficiency || "—"}
-              </p>
-            </div>
-          )}
 
           <Field label="Espèce *" hint="Elle détermine la taille, la vitesse et des traits particuliers.">
             {compendium.species.length === 0 ? (
@@ -652,17 +646,20 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
 // ── Choix avec card résumé (même présentation que le wizard PJ COF) ────
 
 /** Liste des choix à gauche ; à droite, la card de l'élément choisi (illustration + résumé). */
-function ChoiceWithSummary<T extends { id: string; name: string; image_url: string | null }>({
+function ChoiceWithSummary<T extends { id: string; name: string; image_url?: string | null }>({
   items,
   selected,
   onPick,
   emptyLabel,
+  illustrated = true,
   children,
 }: {
   items: T[];
   selected: T | null;
   onPick: (item: T) => void;
   emptyLabel: string;
+  /** Faux pour les éléments sans illustration (historiques) : ni vignette ni MagicCard. */
+  illustrated?: boolean;
   children: (item: T) => ReactNode;
 }) {
   return (
@@ -678,9 +675,11 @@ function ChoiceWithSummary<T extends { id: string; name: string; image_url: stri
               aria-pressed={active}
               className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-all text-left ${active ? "border-[#E3CCCD]/50 bg-[#E3CCCD]/8 text-[#E3CCCD]" : "border-white/10 bg-white/3 hover:border-white/20 hover:bg-white/5 text-white/60"}`}
             >
-              <div className="w-6 h-6 rounded-md overflow-hidden shrink-0 bg-white/8 flex items-center justify-center">
-                {item.image_url ? <img src={item.image_url} alt="" className="w-full h-full object-cover opacity-80" /> : <span className="text-white/15 text-xs">◈</span>}
-              </div>
+              {illustrated && (
+                <div className="w-6 h-6 rounded-md overflow-hidden shrink-0 bg-white/8 flex items-center justify-center">
+                  {item.image_url ? <img src={item.image_url} alt="" className="w-full h-full object-cover opacity-80" /> : <span className="text-white/15 text-xs">◈</span>}
+                </div>
+              )}
               <span className="text-[12px] font-medium flex-1 min-w-0 truncate">{item.name}</span>
               {active && <span className="text-[#E3CCCD]/60 text-[10px] shrink-0">✓</span>}
             </button>
@@ -690,11 +689,13 @@ function ChoiceWithSummary<T extends { id: string; name: string; image_url: stri
       <div className="flex-1 min-w-0">
         {selected ? (
           <div className="flex gap-4 p-3 rounded-xl border border-white/12 bg-white/4">
-            <div className="pointer-events-none shrink-0 hidden md:block">
-              <MagicCard title={selected.name} imageUrl={selected.image_url} />
-            </div>
+            {illustrated && (
+              <div className="pointer-events-none shrink-0 hidden md:block">
+                <MagicCard title={selected.name} imageUrl={selected.image_url} />
+              </div>
+            )}
             <div className="flex-1 min-w-0 space-y-3 py-1 overflow-y-auto max-h-95 scrollbar-thin scrollbar-thumb-white/10 pr-1">
-              <p className="font-serif text-lg text-[#E3CCCD] md:hidden">{selected.name}</p>
+              <p className={`font-serif text-lg text-[#E3CCCD] ${illustrated ? "md:hidden" : ""}`}>{selected.name}</p>
               {children(selected)}
             </div>
           </div>
