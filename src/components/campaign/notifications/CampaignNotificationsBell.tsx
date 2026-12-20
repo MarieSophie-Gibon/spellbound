@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useSearchParams } from "react-router-dom";
 import { Bell, Trash2, X } from "lucide-react";
 import { useCampaignNotifications } from "@/hooks/campaign/useCampaignNotifications";
 import { formatNotificationTime } from "@/lib/notificationTime";
@@ -15,10 +16,19 @@ interface CampaignNotificationsBellProps {
 
 export function CampaignNotificationsBell({ campaignId, variant = "popover", className = "relative" }: CampaignNotificationsBellProps) {
   const { notifications, isLoading, deleteNotification, clearNotifications } = useCampaignNotifications(campaignId);
-  const [isOpen, setIsOpen] = useState(false);
+  // ?notifications=open (raccourci « Notifications » de l'icône de l'app) : panneau ouvert d'emblée.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [isOpen, setIsOpen] = useState(() => searchParams.get("notifications") === "open");
   const panelRef = useRef<HTMLDivElement | null>(null);
   const toggleRef = useRef<HTMLButtonElement | null>(null);
   const count = notifications.length;
+
+  useEffect(() => {
+    if (!searchParams.has("notifications")) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("notifications");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     if (!isOpen) return;
