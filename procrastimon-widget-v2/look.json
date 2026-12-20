@@ -1,0 +1,16 @@
+{
+  "level": 4,
+  "use": "personal",
+  "core": "the Procrastimon creature as in the app (baby with antenna ball, then flame, drop or sprout evolutions), its mood, HP and XP, level 1-4, open tasks with tick and difficulty, add a task, new creature after K.O. or retirement",
+  "asked": "ça ne ressemble visuellement en rien à Procrastimon",
+  "theme": null,
+  "manner": "the look of the person's own app Procrastimon: pale sky blue ground, navy ink, white rounded cards, Roboto Condensed, the creature drawn in its own cute outlined style",
+  "play": "character",
+  "build": "pet",
+  "ideas": [
+    {"name": "App home", "body": "creature large on the sky ground with its soft floor shadow, mood and bars beside it, tasks in a white card below", "move": "symbol", "holds": "creature shows lineage, stage and mood, bars show HP and XP", "own": true, "ground": "#DBE6F2 #FFFFFF #2C4B73 #3A6FC4, dark #172338", "rows": "empty ring, task name, difficulty word", "fit": 5},
+    {"name": "Evolution line", "body": "the 3 stages of its lineage in a row, current one lit, tasks below", "move": "level", "holds": "lit stage is level, bar is XP", "own": true, "ground": "#DBE6F2 #ACCCFC #2C4B73 #4B83D6, dark #172338", "rows": "checkbox, task, XP gain", "fit": 3},
+    {"name": "Card stack", "body": "white card with creature and bars, task cards under it", "move": "plate", "holds": "card holds the creature and its stats", "own": true, "ground": "#DBE6F2 #FFFFFF #2C4B73 #DE8DFB, dark #172338", "rows": "ring, task", "fit": 3},
+    {"name": "Plain list", "body": "label, mood word, task list, thin bars", "move": "bars", "holds": "bars show HP and XP", "own": true, "ground": "#DBE6F2 #FFFFFF #2C4B73 #3A6FC4, dark #172338", "rows": "ring, task", "fit": 2, "calm": true}
+  ]
+}

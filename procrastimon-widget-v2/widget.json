@@ -1,0 +1,18 @@
+{"harness": "2.0", "platform": "android",
+  "name": "Procrastimon",
+  "prompt": "Analyse le projet Procrastimon pour en faire un vrai widget Android : un monstre qui gagne de l'expérience et évolue quand je fais mes tâches (difficulté facile à extrême), perd des PV quand une tâche expire, meurt à 0 PV et part à la retraite au niveau 4. Change: ça ne ressemble visuellement en rien à Procrastimon",
+  "look": {
+    "level": 4,
+    "manner": true,
+    "style": "Procrastimon de l'appli",
+    "idea": "Comment va mon Procrastimon et quoi faire aujourd'hui",
+    "hero": "le mot d'humeur à côté du Procrastimon dessiné comme dans l'appli, avec PV et XP",
+    "archetype": "picture",
+    "palette": "ciel de l'appli : fond #DBE6F2 (sombre #172338), encre #2C4B73, cartes blanches, PV menthe, XP violet, bouton bleu #3A6FC4",
+    "type": "Condensed comme Roboto Condensed de l'appli, label 15, humeur Bold 34 ou 28, lignes 15, barres 13"
+  },
+  "hosts": [],
+  "connector": null,
+  "input": { "action": "add", "hint": "Une tâche (! à !!! pour + dur)", "sample": "Ranger le bureau !" },
+  "updates": [{ "kind": "clock", "origin": "inferred", "every": 1440 }]
+}
