@@ -1,0 +1,16 @@
+{
+  "level": 4,
+  "use": "personal",
+  "core": "the creature and its mood, HP bar, EXP bar, level 1-4, open tasks with tick and difficulty, add a task, new creature after death or retirement",
+  "asked": "none",
+  "theme": null,
+  "manner": null,
+  "play": "character",
+  "build": "pet",
+  "ideas": [
+    {"name": "Sky pet", "body": "creature on a sky ground, two bars under it, task rows beside or below", "move": "symbol", "holds": "creature shape shows stage and mood, bars show HP and EXP", "own": false, "ground": "#BFE3FF #8CC8F5 #FF7A59 #1E3A5F, dark #12304F", "rows": "empty ring, task name, difficulty dots", "fit": 5},
+    {"name": "Level ladder", "body": "4 steps showing stages, current one lit, tasks below", "move": "level", "holds": "lit step is level, fill is EXP", "own": false, "ground": "#FFF1D6 #FFD27A #7A4FE0 #2B2140, dark #2B2140", "rows": "checkbox, task, exp gain", "fit": 3},
+    {"name": "Heart meter", "body": "big HP number with heart glyph, EXP bar, task list", "move": "digits", "holds": "number is HP, bar is EXP", "own": false, "ground": "#FFE3EA #FF8FA8 #D6264F #3A1020, dark #3A1020", "rows": "ring, task, difficulty word", "fit": 3},
+    {"name": "Plain tasks", "body": "label, level word, task list, thin bars", "move": "bars", "holds": "bars show HP and EXP", "own": false, "ground": "#F4F6FA #E3E8F0 #3B6FE0 #1A1F2B, dark #161A22", "rows": "ring, task", "fit": 2, "calm": true}
+  ]
+}
