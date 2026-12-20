@@ -18,6 +18,7 @@ import { LoadingScreen } from "@/components/ui/LoadingScreen";
 import { useIsMobile } from "@/hooks/shared/useIsMobile";
 import { useCampaignNotificationsRealtime, type CampaignNotification } from "@/hooks/campaign/useCampaignNotifications";
 import { notificationIcon } from "@/components/campaign/notifications/notificationIcons";
+import { useAppBadge } from "@/hooks/shared/useAppBadge";
 
 // Pages chargées à la demande : le démarrage ne télécharge que l'écran affiché
 // (l'éditeur de chapitre, le combat ou le compendium ne pèsent plus sur le lobby).
@@ -81,6 +82,7 @@ const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(() => {
   }, [dismissToast]);
 
   useCampaignNotificationsRealtime(activeCampaign?.id, session?.user?.id, showNotificationToast);
+  useAppBadge(session?.user?.id);
 
   // Changement de campagne : on retire les toasts de la précédente.
   useEffect(() => {

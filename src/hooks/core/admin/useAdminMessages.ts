@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { appBadgeKey } from "@/hooks/shared/useAppBadge";
 
 export const adminMessagesKey = ["adminMessages"] as const;
 
@@ -84,7 +85,10 @@ export function useMarkAdminMessageRead() {
       const { error } = await supabase.from("admin_messages").update({ read_at: read ? new Date().toISOString() : null }).eq("id", id);
       if (error) throw new Error(error.message);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminMessagesKey }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: appBadgeKey });
+      return queryClient.invalidateQueries({ queryKey: adminMessagesKey });
+    },
   });
 }
 
@@ -95,6 +99,9 @@ export function useDeleteAdminMessage() {
       const { error } = await supabase.from("admin_messages").delete().eq("id", id);
       if (error) throw new Error(error.message);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminMessagesKey }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: appBadgeKey });
+      return queryClient.invalidateQueries({ queryKey: adminMessagesKey });
+    },
   });
 }

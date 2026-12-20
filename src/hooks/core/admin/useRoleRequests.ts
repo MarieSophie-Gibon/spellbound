@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { normalizeUserRole, type UserRole } from "@/lib/roles";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { appBadgeKey } from "@/hooks/shared/useAppBadge";
 
 const myRoleRequestKey = (userId: string | null) => ["roleRequest", userId ?? "none"] as const;
 export const adminUsersKey = ["adminUsers"] as const;
@@ -86,7 +87,10 @@ export function useSetUserRole() {
       const { error } = await supabase.rpc("set_user_role", { target_user_id: userId, new_role: role });
       if (error) throw new Error(error.message);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminUsersKey }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: appBadgeKey });
+      return queryClient.invalidateQueries({ queryKey: adminUsersKey });
+    },
   });
 }
 
@@ -98,6 +102,9 @@ export function useDismissRoleRequest() {
       const { error } = await supabase.from("role_requests").delete().eq("user_id", userId);
       if (error) throw new Error(error.message);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminUsersKey }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: appBadgeKey });
+      return queryClient.invalidateQueries({ queryKey: adminUsersKey });
+    },
   });
 }

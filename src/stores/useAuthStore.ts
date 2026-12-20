@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
+import { disablePush } from '@/lib/pushNotifications'
+import { setAppBadge } from '@/lib/appBadge'
 import { canEditGlobalContent, normalizeUserRole, type UserRole } from '@/lib/roles'
 
 async function resolveRole(user: User | null): Promise<UserRole> {
@@ -102,6 +104,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOut: async () => {
+    // Un appareil partagé ne doit plus recevoir les notifications du compte.
+    await disablePush().catch((error) => console.warn("Désabonnement push impossible :", error))
+    setAppBadge(0)
     await supabase.auth.signOut()
   },
 }))

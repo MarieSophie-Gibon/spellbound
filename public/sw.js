@@ -3,6 +3,7 @@
 // - Polices et images de /public : cache, rafraîchi en arrière-plan.
 // - Pages : réseau d'abord (toujours la dernière version), cache si hors ligne.
 // Les requêtes vers Supabase et les autres domaines ne passent pas par ici.
+// Il affiche aussi les notifications push et met à jour la pastille de l'icône.
 
 const VERSION = "v1";
 const ASSETS_CACHE = `spellbound-assets-${VERSION}`;
@@ -73,4 +74,49 @@ self.addEventListener("fetch", (event) => {
   } else if (STATIC_EXT.test(url.pathname)) {
     event.respondWith(staleWhileRevalidate(request));
   }
+});
+
+// ─── Notifications push ──────────────────────────────────────────────────────
+// Envoyées par la fonction Edge « send-push » : { title, body, url, tag, badge }.
+// iOS exige qu'une notification s'affiche à chaque push reçu.
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : "" };
+  }
+
+  const tasks = [
+    self.registration.showNotification(data.title || "Spellbound", {
+      body: data.body || "",
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: data.tag,
+      data: { url: data.url || "/" },
+    }),
+  ];
+
+  // Pastille de l'icône de l'app (Android, iOS 16.4+ en app installée).
+  if (typeof data.badge === "number" && "setAppBadge" in self.navigator) {
+    tasks.push((data.badge > 0 ? self.navigator.setAppBadge(data.badge) : self.navigator.clearAppBadge()).catch(() => {}));
+  }
+
+  event.waitUntil(Promise.all(tasks));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/", self.location.origin).href;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      const open = windows.find((w) => new URL(w.url).origin === self.location.origin);
+      if (open) {
+        return open.focus().then((w) => (w && w.url !== target && "navigate" in w ? w.navigate(target) : w));
+      }
+      return self.clients.openWindow(target);
+    }),
+  );
 });
