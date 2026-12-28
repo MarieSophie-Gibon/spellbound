@@ -2,7 +2,7 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { DndSpellPicker, type DndSpellOption } from "@/components/compendium/dnd/DndSpellPicker";
+import { DndSpellMultiPicker, DndSpellPicker, type DndSpellOption } from "@/components/compendium/dnd/DndSpellPicker";
 
 const SPELLS: DndSpellOption[] = [
   { id: "lumiere", name: "Lumière", level: 0 },
@@ -54,5 +54,36 @@ describe("DndSpellPicker", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Retirer : Sort lié" }));
     expect(screen.getByTestId("value").textContent).toBe("aucun");
+  });
+});
+
+function MultiHarness() {
+  const [value, setValue] = useState<string[]>([]);
+  return (
+    <>
+      <DndSpellMultiPicker spells={SPELLS} value={value} onChange={setValue} label="Sorts liés" />
+      <output>{value.join(",")}</output>
+    </>
+  );
+}
+
+describe("DndSpellMultiPicker", () => {
+  it("ajoute plusieurs sorts, ne repropose pas ceux déjà choisis, et en retire un", async () => {
+    const user = userEvent.setup();
+    render(<MultiHarness />);
+    const field = screen.getByRole("combobox", { name: "Sorts liés" });
+    const status = screen.getByRole("status");
+
+    await user.click(field);
+    const total = screen.getAllByRole("option").length;
+    await user.click(screen.getAllByRole("option")[0]);
+    await user.click(field);
+    expect(screen.getAllByRole("option")).toHaveLength(total - 1);
+    await user.click(screen.getAllByRole("option")[0]);
+    expect(status.textContent?.split(",")).toHaveLength(2);
+
+    const second = status.textContent?.split(",")[1];
+    await user.click(screen.getAllByRole("button", { name: /^Retirer/ })[0]);
+    expect(status.textContent).toBe(second);
   });
 });

@@ -207,6 +207,7 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
                       spells={compendium.spells}
                       resourceName={c.resource_name}
                       usesColumns={classUsesColumns(c)}
+                      characterLevel={draft.level}
                     />
                   </>
                 )}

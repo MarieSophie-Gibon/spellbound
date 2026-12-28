@@ -230,7 +230,7 @@ describe("classDraftToPayload", () => {
       primary_abilities: ["FOR"],
       resource_name: "Rages",
       starting_equipment_options: [{ items: [{ equipment_id: "e1", quantity: 4 }], gold_cp: 1550 }],
-      features: [{ title: "Rage", description: "", level: 1, activation: "actif", resource_cost: null, uses: 2, recovery: "repos_long", spell_id: null, effects: [], options: [] }],
+      features: [{ title: "Rage", description: "", level: 1, activation: "actif", resource_cost: null, uses: 2, recovery: "repos_long", spell_ids: [], upgrades: [], effects: [], options: [] }],
       progression: [{ level: 1, proficiency_bonus: 2, resources: 2, extras: {}, cantrips: null, prepared: null, slots: [] }],
     });
     const payload = classDraftToPayload(classToDraft(cls));
@@ -251,7 +251,7 @@ describe("affichage", () => {
   });
 
   it("regroupe les aptitudes par niveau et trouve le plus haut emplacement", () => {
-    const f = (title: string, level: number) => ({ title, description: "", level, activation: "passif" as const, uses: null, resource_cost: null, recovery: null, spell_id: null, effects: [], options: [] });
+    const f = (title: string, level: number) => ({ title, description: "", level, activation: "passif" as const, uses: null, resource_cost: null, recovery: null, spell_ids: [], upgrades: [], effects: [], options: [] });
     expect(featuresByLevel([f("Rage", 1), f("Défense sans armure", 1), f("Attaque téméraire", 2)]).get(1)).toEqual(["Rage", "Défense sans armure"]);
     const rows = parseProgression([{ level: 5, slots: [4, 3, 2] }]);
     expect(highestSlotLevel(rows)).toBe(3);
