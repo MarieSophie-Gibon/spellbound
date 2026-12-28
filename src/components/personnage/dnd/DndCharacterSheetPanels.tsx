@@ -362,6 +362,7 @@ export function SpellSlotsTracker({
 /** Gestion des sorts mineurs et préparés depuis la fiche, avec création d'un sort absent du livre de sorts. */
 export function ManageSpellsModal({
   character,
+  classId,
   classSpells,
   limits,
   onSave,
@@ -370,6 +371,8 @@ export function ManageSpellsModal({
 }: {
   character: DndCharacter;
   /** Sorts de la liste de la classe du PJ. */
+  /** Classe dont la liste de sorts est utilisée. */
+  classId: string | null;
   classSpells: DndSpell[];
   limits: DndSpellLimits;
   onSave: (next: { cantrip_ids: string[]; spell_ids: string[] }) => Promise<void>;
@@ -405,7 +408,7 @@ export function ManageSpellsModal({
       <div className="relative z-10 flex-1 overflow-y-auto px-8 py-6 scrollbar-thin scrollbar-thumb-white/8">
         <CharacterSpellPicker
           campaignId={character.campaign_id}
-          classId={character.class_id}
+          classId={classId}
           spells={classSpells}
           limits={limits}
           cantripIds={selection.cantrip_ids}

@@ -66,7 +66,7 @@ import {
   sheetEditPatch,
   toggleSaveProficiency,
 } from "@/types/dnd/characters";
-import { classUsesColumns } from "@/types/dnd/classes";
+import { classUsesColumns, spellListClassId, withSubclassMagic } from "@/types/dnd/classes";
 import type { DndFeat } from "@/types/dnd/feats";
 import { formatBonus } from "@/types/dnd/monsters";
 import { formatSpeed, sizeLabel } from "@/types/dnd/species";
@@ -121,7 +121,8 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
   const [openStat, setOpenStat] = useState<{ key: DndStatKey; rect: DOMRect } | null>(null);
   const editing = form !== null;
   const sheet = deriveCharacter(character, ctx);
-  const { cls, background } = ctx;
+  const { background } = ctx;
+  const cls = withSubclassMagic(ctx.cls, ctx.subclass);
   const alignment = DND_PC_ALIGNMENTS.find((a) => a.value === character.alignment) ?? null;
   const tracking = useUpdateDndCharacterTracking();
   const patch = (p: DndCharacterSheetPatch) => tracking.mutate({ id: character.id, patch: p }, { onError: (err) => alert("Erreur : " + err.message) });
@@ -1213,7 +1214,8 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
         {managingSpells && sheet.spellcasting && (
           <ManageSpellsModal
             character={character}
-            classSpells={classSpellList(spells, character.class_id)}
+            classId={spellListClassId(ctx.cls, ctx.subclass)}
+            classSpells={classSpellList(spells, spellListClassId(ctx.cls, ctx.subclass))}
             limits={sheet.spellcasting}
             isPending={tracking.isPending}
             onSave={(next) => tracking.mutateAsync({ id: character.id, patch: next })}

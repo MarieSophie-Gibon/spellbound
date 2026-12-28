@@ -10,7 +10,7 @@ import type { DndAbility } from "@/types/dnd/compendium";
 import type { DndBackground, DndSkill } from "@/types/dnd/backgrounds";
 import { DND_ABILITIES, DND_SKILLS, sortSkills } from "@/types/dnd/backgrounds";
 import type { DndClass, DndHitDie, DndProgressionRow, DndSubclass } from "@/types/dnd/classes";
-import { DND_ARMOR_TRAININGS, DND_WEAPON_TRAININGS, defaultProficiencyBonus } from "@/types/dnd/classes";
+import { DND_ARMOR_TRAININGS, DND_WEAPON_TRAININGS, defaultProficiencyBonus, withSubclassMagic } from "@/types/dnd/classes";
 import type { DndCoinUnit, DndEquipment } from "@/types/dnd/equipment";
 import { priceToCopper } from "@/types/dnd/equipment";
 import type { DndFeature } from "@/types/dnd/features";
@@ -537,6 +537,7 @@ export function setSpellSlotsUsed(current: number[], level: number, used: number
   return parseSpellSlotsUsed(current).map((u, i) => (i === level - 1 ? Math.min(Math.max(0, used), max) : u));
 }
 
+/** Limites de sorts au niveau donné ; passer la classe par `withSubclassMagic` pour compter la magie de la sous-classe. */
 export function spellLimits(cls: DndClass | null, level: number): DndSpellLimits | null {
   if (!cls?.is_spellcaster) return null;
   const row = progressionRow(cls, level);
@@ -967,7 +968,8 @@ export interface DndCharacterSheet {
 }
 
 export function deriveCharacter(character: DndCharacter, ctx: DndCharacterContext): DndCharacterSheet {
-  const { cls, background, species } = ctx;
+  const { background, species } = ctx;
+  const cls = withSubclassMagic(ctx.cls, ctx.subclass);
   const level = character.level;
   const extra = character.extra_proficiencies;
   const inventory = characterInventory(character, ctx);
@@ -1387,7 +1389,7 @@ export function validateCharacterAlignment(draft: DndCharacterDraft): string | n
 export function validateCharacterCapacities(draft: DndCharacterDraft, ctx: DndCharacterValidationContext): string | null {
   const pending = pendingFeatureChoices(grantedFeatures(ctx, draft.level, draft.feature_choices));
   if (pending.length) return `« ${pending[0].feature.title} » : choisissez une option.`;
-  const limits = spellLimits(ctx.cls, draft.level);
+  const limits = spellLimits(withSubclassMagic(ctx.cls, ctx.subclass), draft.level);
   if (limits) {
     if (draft.cantrip_ids.length > limits.cantrips) return `Vous ne pouvez connaître que ${limits.cantrips} sort${limits.cantrips > 1 ? "s" : ""} mineur${limits.cantrips > 1 ? "s" : ""}.`;
     if (draft.spell_ids.length > limits.prepared) return `Vous ne pouvez préparer que ${limits.prepared} sort${limits.prepared > 1 ? "s" : ""}.`;

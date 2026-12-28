@@ -3,6 +3,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { RecapField, RecapGrid, RecapImage, RecapSection, WizardRecap } from "@/components/compendium/cof/WizardRecap";
 import { DndImagePicker } from "@/components/compendium/dnd/DndImagePicker";
 import { useDndImageDraft } from "@/hooks/systems/dnd5e/compendium/useDndImageDraft";
+import { SpellHeadCells, SpellRowCells, cellInput, spellTableHead } from "@/components/compendium/dnd/classes/DndSpellTable";
 import { DndFeatureEditor, type DndFeatureEditorLabels } from "@/components/compendium/dnd/DndFeatureEditor";
 import { DndFeatureRecapList } from "@/components/compendium/dnd/DndFeatureViews";
 import { DndSearchPicker } from "@/components/compendium/dnd/DndSearchPicker";
@@ -19,7 +20,6 @@ import {
   DND_HIT_DICE,
   DND_SPELL_SLOTS_RECOVERIES,
   DND_WEAPON_TRAININGS,
-  SPELL_SLOT_LEVELS,
   classDraftToPayload,
   classToDraft,
   cleanProgressionColumns,
@@ -471,9 +471,6 @@ function ResourceSettings({ draft, update }: { draft: DndClassDraft; update: Upd
   );
 }
 
-const cellInput =
-  "w-full min-w-8 bg-transparent border-b border-white/10 focus:border-[#E3CCCD]/60 py-0.5 text-center text-[12px] text-white outline-none placeholder:text-white/20";
-
 function ProgressionStep({ draft, update }: { draft: DndClassDraft; update: UpdateDraft }) {
   const columns = draft.progression_columns;
   const setRow = (level: number, patch: Partial<DndProgressionRowDraft>) =>
@@ -481,7 +478,7 @@ function ProgressionStep({ draft, update }: { draft: DndClassDraft; update: Upda
       "progression",
       draft.progression.map((r) => (r.level === level ? { ...r, ...patch } : r)),
     );
-  const head = "px-1.5 py-1.5 text-[9px] uppercase tracking-wider text-[#E3CCCD]/60 font-medium text-center whitespace-nowrap";
+  const head = spellTableHead;
 
   return (
     <div className="space-y-6 animate-in slide-in-from-right-4 fade-in">
@@ -534,17 +531,7 @@ function ProgressionStep({ draft, update }: { draft: DndClassDraft; update: Upda
                   {c.label.trim() || "—"}
                 </th>
               ))}
-              {draft.is_spellcaster && (
-                <>
-                  <th className={head}>Sorts mineurs</th>
-                  <th className={head}>Sorts préparés</th>
-                  {SPELL_SLOT_LEVELS.map((l) => (
-                    <th key={l} className={head} title={`Emplacements de niveau ${l}`}>
-                      {l}
-                    </th>
-                  ))}
-                </>
-              )}
+              {draft.is_spellcaster && <SpellHeadCells />}
             </tr>
           </thead>
           <tbody>
@@ -583,42 +570,7 @@ function ProgressionStep({ draft, update }: { draft: DndClassDraft; update: Upda
                     />
                   </td>
                 ))}
-                {draft.is_spellcaster && (
-                  <>
-                    <td className="px-1.5 py-1">
-                      <input
-                        value={row.cantrips}
-                        onChange={(e) => setRow(row.level, { cantrips: e.target.value })}
-                        inputMode="numeric"
-                        placeholder="—"
-                        aria-label={`Sorts mineurs, niveau ${row.level}`}
-                        className={cellInput}
-                      />
-                    </td>
-                    <td className="px-1.5 py-1">
-                      <input
-                        value={row.prepared}
-                        onChange={(e) => setRow(row.level, { prepared: e.target.value })}
-                        inputMode="numeric"
-                        placeholder="—"
-                        aria-label={`Sorts préparés, niveau ${row.level}`}
-                        className={cellInput}
-                      />
-                    </td>
-                    {SPELL_SLOT_LEVELS.map((l, i) => (
-                      <td key={l} className="px-1 py-1">
-                        <input
-                          value={row.slots[i] ?? ""}
-                          onChange={(e) => setRow(row.level, { slots: row.slots.map((s, j) => (j === i ? e.target.value : s)) })}
-                          inputMode="numeric"
-                          placeholder="—"
-                          aria-label={`Emplacements de niveau ${l}, niveau ${row.level}`}
-                          className={cellInput}
-                        />
-                      </td>
-                    ))}
-                  </>
-                )}
+                {draft.is_spellcaster && <SpellRowCells row={row} onChange={(patch) => setRow(row.level, patch)} />}
               </tr>
             ))}
           </tbody>

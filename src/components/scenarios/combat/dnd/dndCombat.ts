@@ -49,7 +49,7 @@ function useSubclassesOf(classIds: string[], campaignId: string, enabled: boolea
     queryFn: async (): Promise<DndSubclass[]> => {
       const { data, error } = await supabase
         .from("dnd_subclasses")
-        .select("id,class_id,name,description,entry_level,source_book,features,campaign_id,is_custom,updated_at")
+        .select("*")
         .in("class_id", key)
         .or(`campaign_id.eq.${campaignId},campaign_id.is.null`);
       if (error) throw new Error(error.message);

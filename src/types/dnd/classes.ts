@@ -105,6 +105,10 @@ export interface DndProgressionRowDraft {
   slots: string[];
 }
 
+/** Colonnes de magie d'un niveau : communes au tableau de la classe et à celui d'une sous-classe. */
+export type DndSpellRow = Pick<DndProgressionRow, "level" | "cantrips" | "prepared" | "slots">;
+export type DndSpellRowDraft = Pick<DndProgressionRowDraft, "level" | "cantrips" | "prepared" | "slots">;
+
 // ── Classe ─────────────────────────────────────────────────────────────
 
 export interface DndClass {
@@ -172,6 +176,16 @@ export interface DndClassDraft {
 
 // ── Sous-classe ────────────────────────────────────────────────────────
 
+/** Magie apportée par une sous-classe à une classe qui n'en a pas (ex. Chevalier occulte du Guerrier). */
+export interface DndSubclassSpellcasting {
+  ability: DndAbility;
+  slots_recovery: DndSpellSlotsRecovery;
+  /** Classe dont la liste de sorts est utilisée (ex. Magicien). */
+  spell_list_class_id: string | null;
+  /** Toujours 20 lignes, niveaux 1 à 20 ; vides avant le niveau d'accès. */
+  progression: DndSpellRow[];
+}
+
 export interface DndSubclass {
   id: string;
   class_id: string;
@@ -181,6 +195,8 @@ export interface DndSubclass {
   entry_level: number;
   source_book: string | null;
   features: DndFeature[];
+  /** null : la sous-classe n'ajoute pas de magie. */
+  spellcasting: DndSubclassSpellcasting | null;
   /** Campagne à laquelle la sous-classe est réservée ; null = compendium général. */
   campaign_id: string | null;
   is_custom: boolean;
@@ -195,9 +211,18 @@ export interface DndSubclassDraft {
   entry_level: string;
   source_book: string;
   features: DndFeatureDraft[];
+  has_spellcasting: boolean;
+  spellcasting_ability: DndAbility | null;
+  spell_slots_recovery: DndSpellSlotsRecovery;
+  spell_list_class_id: string | null;
+  /** Plus haut niveau de sort du tableau (1 à 9) : les colonnes au-delà ne sont ni affichées ni enregistrées. */
+  max_slot_level: number;
+  spell_progression: DndSpellRowDraft[];
 }
 
 export const SUBCLASS_DEFAULT_ENTRY_LEVEL = 3;
+/** Une sous-classe magique va en général jusqu'aux sorts de niveau 4 (Chevalier occulte, Escroc arcanique). */
+export const SUBCLASS_DEFAULT_MAX_SLOT_LEVEL = 4;
 
 // ── Lecture depuis la base ─────────────────────────────────────────────
 
@@ -346,9 +371,25 @@ export interface DbSubclassRow {
   entry_level: number | null;
   source_book: string | null;
   features: unknown;
+  spellcasting?: unknown;
   campaign_id: string | null;
   is_custom: boolean | null;
   updated_at: string;
+}
+
+const toSpellRow = ({ level, cantrips, prepared, slots }: DndProgressionRow): DndSpellRow => ({ level, cantrips, prepared, slots });
+
+/** Magie d'une sous-classe lue depuis le jsonb ; null sans caractéristique d'incantation valide. */
+export function parseSubclassSpellcasting(value: unknown): DndSubclassSpellcasting | null {
+  if (!isRecord(value)) return null;
+  const ability = sortClassAbilities([value.ability])[0];
+  if (!ability) return null;
+  return {
+    ability,
+    slots_recovery: value.slots_recovery === "repos_court" ? "repos_court" : "repos_long",
+    spell_list_class_id: asText(value.spell_list_class_id) || null,
+    progression: parseProgression(value.progression).map(toSpellRow),
+  };
 }
 
 export function rowToSubclass(row: DbSubclassRow): DndSubclass {
@@ -360,6 +401,7 @@ export function rowToSubclass(row: DbSubclassRow): DndSubclass {
     entry_level: asCount(row.entry_level, 20) || SUBCLASS_DEFAULT_ENTRY_LEVEL,
     source_book: row.source_book,
     features: parseFeatures(row.features),
+    spellcasting: parseSubclassSpellcasting(row.spellcasting),
     campaign_id: row.campaign_id ?? null,
     is_custom: !!row.is_custom,
     updated_at: row.updated_at,
@@ -386,15 +428,19 @@ export function createProgressionColumn(label = ""): DndProgressionColumn {
 
 const countToInput = (value: number | null) => (value === null ? "" : String(value));
 
+const spellRowToDraft = (row: DndSpellRow): DndSpellRowDraft => ({
+  level: row.level,
+  cantrips: countToInput(row.cantrips),
+  prepared: countToInput(row.prepared),
+  slots: row.slots.map((s) => (s ? String(s) : "")),
+});
+
 function progressionToDraft(rows: DndProgressionRow[]): DndProgressionRowDraft[] {
   return rows.map((row) => ({
-    level: row.level,
+    ...spellRowToDraft(row),
     proficiency_bonus: String(row.proficiency_bonus),
     resources: countToInput(row.resources),
     extras: { ...row.extras },
-    cantrips: countToInput(row.cantrips),
-    prepared: countToInput(row.prepared),
-    slots: row.slots.map((s) => (s ? String(s) : "")),
   }));
 }
 
@@ -470,11 +516,19 @@ export function createEmptySubclassDraft(classId: string): DndSubclassDraft {
     entry_level: String(SUBCLASS_DEFAULT_ENTRY_LEVEL),
     source_book: "",
     features: [createEmptyFeature()],
+    has_spellcasting: false,
+    spellcasting_ability: null,
+    spell_slots_recovery: "repos_long",
+    spell_list_class_id: null,
+    max_slot_level: SUBCLASS_DEFAULT_MAX_SLOT_LEVEL,
+    spell_progression: createDefaultProgression().map(spellRowToDraft),
   };
 }
 
 export function subclassToDraft(subclass: DndSubclass): DndSubclassDraft {
+  const magic = subclass.spellcasting;
   return {
+    ...createEmptySubclassDraft(subclass.class_id),
     id: subclass.id,
     class_id: subclass.class_id,
     name: subclass.name,
@@ -482,6 +536,14 @@ export function subclassToDraft(subclass: DndSubclass): DndSubclassDraft {
     entry_level: String(subclass.entry_level),
     source_book: subclass.source_book ?? "",
     features: subclass.features.length ? subclass.features.map(featureToDraft) : [createEmptyFeature()],
+    ...(magic && {
+      has_spellcasting: true,
+      spellcasting_ability: magic.ability,
+      spell_slots_recovery: magic.slots_recovery,
+      spell_list_class_id: magic.spell_list_class_id,
+      max_slot_level: highestSlotLevel(magic.progression) || SUBCLASS_DEFAULT_MAX_SLOT_LEVEL,
+      spell_progression: magic.progression.map(spellRowToDraft),
+    }),
   };
 }
 
@@ -518,19 +580,28 @@ export function cleanProgressionColumns(columns: DndProgressionColumn[]): DndPro
   return columns.map((c) => ({ key: c.key, label: c.label.trim() })).filter((c) => c.label);
 }
 
+/** Colonnes de magie à enregistrer ; les emplacements au-delà de `maxSlotLevel` sont retirés. */
+function cleanSpellRow(row: DndSpellRowDraft, maxSlotLevel = 9): DndSpellRow {
+  return {
+    level: row.level,
+    cantrips: parseInteger(row.cantrips, 0, 99),
+    prepared: parseInteger(row.prepared, 0, 99),
+    slots: SPELL_SLOT_LEVELS.map((l, i) => (l <= maxSlotLevel ? (parseInteger(row.slots[i] ?? "", 0, 9) ?? 0) : 0)),
+  };
+}
+
+const emptySpellRow = (level: number): DndSpellRow => ({ level, cantrips: null, prepared: null, slots: Array(9).fill(0) });
+
 export function cleanProgression(draft: DndClassDraft): DndProgressionRow[] {
   const columnKeys = cleanProgressionColumns(draft.progression_columns).map((c) => c.key);
   return draft.progression.map((row) => {
     const extras: Record<string, string> = {};
     for (const key of columnKeys) if (row.extras[key]?.trim()) extras[key] = row.extras[key].trim();
     return {
-      level: row.level,
+      ...(draft.is_spellcaster ? cleanSpellRow(row) : emptySpellRow(row.level)),
       proficiency_bonus: parseInteger(row.proficiency_bonus, 1, 20) ?? defaultProficiencyBonus(row.level),
       resources: draft.has_resource ? parseInteger(row.resources, 0, 999) : null,
       extras,
-      cantrips: draft.is_spellcaster ? parseInteger(row.cantrips, 0, 99) : null,
-      prepared: draft.is_spellcaster ? parseInteger(row.prepared, 0, 99) : null,
-      slots: SPELL_SLOT_LEVELS.map((_, i) => (draft.is_spellcaster ? (parseInteger(row.slots[i] ?? "", 0, 9) ?? 0) : 0)),
     };
   });
 }
@@ -590,13 +661,24 @@ export function classDraftToPayload(draft: DndClassDraft) {
 
 export function subclassDraftToPayload(draft: DndSubclassDraft) {
   const trimOrNull = (value: string) => value.trim() || null;
+  const entryLevel = parseInteger(draft.entry_level, 1, 20) ?? SUBCLASS_DEFAULT_ENTRY_LEVEL;
+  const spellcasting: DndSubclassSpellcasting | null =
+    draft.has_spellcasting && draft.spellcasting_ability
+      ? {
+          ability: draft.spellcasting_ability,
+          slots_recovery: draft.spell_slots_recovery,
+          spell_list_class_id: draft.spell_list_class_id,
+          progression: draft.spell_progression.map((row) => (row.level >= entryLevel ? cleanSpellRow(row, draft.max_slot_level) : emptySpellRow(row.level))),
+        }
+      : null;
   return {
     class_id: draft.class_id,
     name: draft.name.trim(),
     description: trimOrNull(draft.description),
-    entry_level: parseInteger(draft.entry_level, 1, 20) ?? SUBCLASS_DEFAULT_ENTRY_LEVEL,
+    entry_level: entryLevel,
     source_book: trimOrNull(draft.source_book),
     features: cleanFeatures(draft.features),
+    spellcasting,
   };
 }
 
@@ -645,6 +727,14 @@ export function validateClassFeatures(draft: DndClassDraft): string | null {
   return null;
 }
 
+function validateSpellRow(row: DndSpellRowDraft, maxSlotLevel = 9): string | null {
+  const at = `Niveau ${row.level}`;
+  if (Number.isNaN(parseInteger(row.cantrips, 0, 99))) return `${at} : le nombre de sorts mineurs doit être un entier.`;
+  if (Number.isNaN(parseInteger(row.prepared, 0, 99))) return `${at} : le nombre de sorts préparés doit être un entier.`;
+  if (row.slots.slice(0, maxSlotLevel).some((s) => Number.isNaN(parseInteger(s, 0, 9)))) return `${at} : les emplacements de sorts doivent être des entiers entre 0 et 9.`;
+  return null;
+}
+
 /** Étape « Évolution ». */
 export function validateClassProgression(draft: DndClassDraft): string | null {
   if (draft.has_resource && !draft.resource_name.trim()) return "Donnez un nom à la ressource de classe (ex : Points de sorcellerie).";
@@ -657,11 +747,8 @@ export function validateClassProgression(draft: DndClassDraft): string | null {
       return `${at} : le bonus de maîtrise doit être un entier entre 1 et 20.`;
     }
     if (draft.has_resource && Number.isNaN(parseInteger(row.resources, 0, 999))) return `${at} : la ressource doit être un entier entre 0 et 999.`;
-    if (draft.is_spellcaster) {
-      if (Number.isNaN(parseInteger(row.cantrips, 0, 99))) return `${at} : le nombre de sorts mineurs doit être un entier.`;
-      if (Number.isNaN(parseInteger(row.prepared, 0, 99))) return `${at} : le nombre de sorts préparés doit être un entier.`;
-      if (row.slots.some((s) => Number.isNaN(parseInteger(s, 0, 9)))) return `${at} : les emplacements de sorts doivent être des entiers entre 0 et 9.`;
-    }
+    const spellError = draft.is_spellcaster ? validateSpellRow(row) : null;
+    if (spellError) return spellError;
   }
   return null;
 }
@@ -681,8 +768,46 @@ export function validateSubclassFeatures(draft: DndSubclassDraft): string | null
   return validateFeatures(draft.features, "aptitude");
 }
 
+/** Étape « Magie » d'une sous-classe (classe sans magie uniquement). */
+export function validateSubclassSpellcasting(draft: DndSubclassDraft): string | null {
+  if (!draft.has_spellcasting) return null;
+  if (!draft.spellcasting_ability) return "Choisissez la caractéristique d'incantation.";
+  if (!draft.spell_list_class_id) return "Choisissez la classe dont la sous-classe utilise la liste de sorts.";
+  const entryLevel = parseInteger(draft.entry_level, 1, 20) ?? SUBCLASS_DEFAULT_ENTRY_LEVEL;
+  for (const row of draft.spell_progression) {
+    const error = row.level >= entryLevel ? validateSpellRow(row, draft.max_slot_level) : null;
+    if (error) return error;
+  }
+  return null;
+}
+
 export function validateSubclassDraft(draft: DndSubclassDraft): string | null {
-  return validateSubclassIdentity(draft) ?? validateSubclassFeatures(draft);
+  return validateSubclassIdentity(draft) ?? validateSubclassSpellcasting(draft) ?? validateSubclassFeatures(draft);
+}
+
+// ── Magie apportée par la sous-classe ──────────────────────────────────
+
+/**
+ * Classe telle que le personnage la pratique : si elle est sans magie et que la sous-classe en apporte,
+ * la caractéristique, la récupération et les colonnes de magie du tableau viennent de la sous-classe.
+ */
+export function withSubclassMagic(cls: DndClass | null, subclass: Pick<DndSubclass, "spellcasting"> | null): DndClass | null {
+  const magic = subclass?.spellcasting;
+  if (!cls || cls.is_spellcaster || !magic) return cls;
+  const rows = new Map(magic.progression.map((r) => [r.level, r]));
+  return {
+    ...cls,
+    is_spellcaster: true,
+    spellcasting_ability: magic.ability,
+    spell_slots_recovery: magic.slots_recovery,
+    progression: cls.progression.map((row) => ({ ...row, ...rows.get(row.level) })),
+  };
+}
+
+/** Classe dont le personnage utilise la liste de sorts : la sienne, ou celle désignée par sa sous-classe. */
+export function spellListClassId(cls: DndClass | null, subclass: Pick<DndSubclass, "spellcasting"> | null): string | null {
+  if (!cls || cls.is_spellcaster) return cls?.id ?? null;
+  return subclass?.spellcasting?.spell_list_class_id ?? cls.id;
 }
 
 // ── Affichage ──────────────────────────────────────────────────────────
@@ -749,7 +874,7 @@ export function featuresByLevel(features: DndFeature[]): Map<number, string[]> {
 }
 
 /** Plus haut niveau de sort ayant au moins un emplacement (0 si aucun) : nombre de colonnes à afficher. */
-export function highestSlotLevel(rows: DndProgressionRow[]): number {
+export function highestSlotLevel(rows: Pick<DndProgressionRow, "slots">[]): number {
   let max = 0;
   for (const row of rows) row.slots.forEach((count, i) => count > 0 && (max = Math.max(max, i + 1)));
   return max;

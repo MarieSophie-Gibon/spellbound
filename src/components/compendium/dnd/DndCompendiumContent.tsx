@@ -318,6 +318,7 @@ function DndClassesSection({
           cls={selected}
           spells={spellsQuery.data}
           equipmentNames={equipmentNames}
+          classNames={new Map(classes.map((c) => [c.id, c.name]))}
           subclasses={subclassesQuery.data}
           subclassesLoading={subclassesQuery.isLoading}
           isFullscreen={isFullscreen}
@@ -370,6 +371,7 @@ function DndClassesSection({
       {subclassWizard && selected && (
         <DndSubclassWizard
           parentClass={selected}
+          classes={classes}
           campaignId={campaignId}
           initialData={subclassWizard === "new" ? undefined : subclassWizard}
           spellOptions={spellsQuery.data ?? []}
