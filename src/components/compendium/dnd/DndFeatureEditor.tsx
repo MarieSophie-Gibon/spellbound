@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { DndSpellMultiPicker, type DndSpellOption } from "@/components/compendium/dnd/DndSpellPicker";
 import type { DndFeatureDraft, DndFeatureUpgradeDraft, DndTextBlockDraft, DndUsesColumn } from "@/types/dnd/features";
-import { DND_FEATURE_ACTIVATIONS, DND_FEATURE_RECOVERIES, cleanFeatures, createEmptyFeature, createEmptyTextBlock, createEmptyUpgrade } from "@/types/dnd/features";
+import { DND_FEATURE_ACTIVATIONS, DND_FEATURE_RECOVERIES, cleanFeatures, createEmptyFeature, createEmptyOption, createEmptyTextBlock, createEmptyUpgrade } from "@/types/dnd/features";
 import type { DndAbility } from "@/types/dnd/compendium";
 import { DND_ABILITY_LABELS } from "@/types/dnd/spells";
 
@@ -74,9 +74,11 @@ function CountInput({ value, active, onChange, onFocus, label }: { value: string
 }
 
 /** Liste de blocs titre + description (effets ou options d'une aptitude, aptitudes et actions d'un monstre). */
-export function TextBlockList({
+export function TextBlockList<T extends DndTextBlockDraft>({
   blocks,
   onChange,
+  createBlock,
+  renderExtra,
   heading,
   addLabel,
   titlePlaceholder,
@@ -84,8 +86,12 @@ export function TextBlockList({
   ariaContext,
   itemNoun,
 }: {
-  blocks: DndTextBlockDraft[];
-  onChange: (blocks: DndTextBlockDraft[]) => void;
+  blocks: T[];
+  onChange: (blocks: T[]) => void;
+  /** Bloc vide ajouté par le bouton. */
+  createBlock: () => T;
+  /** Contenu supplémentaire sous la description d'un bloc (ex. évolutions d'une option). */
+  renderExtra?: (block: T, index: number, update: (patch: Partial<T>) => void) => ReactNode;
   heading: string;
   addLabel: string;
   titlePlaceholder: string;
@@ -94,7 +100,7 @@ export function TextBlockList({
   /** « l'effet », « l'option » : pour les libellés accessibles. */
   itemNoun: string;
 }) {
-  const update = (key: string, patch: Partial<DndTextBlockDraft>) => onChange(blocks.map((b) => (b.key === key ? { ...b, ...patch } : b)));
+  const update = (key: string, patch: Partial<T>) => onChange(blocks.map((b) => (b.key === key ? { ...b, ...patch } : b)));
   return (
     <div className="space-y-2">
       {blocks.length > 0 && (
@@ -109,7 +115,7 @@ export function TextBlockList({
             <input
               type="text"
               value={block.title}
-              onChange={(e) => update(block.key, { title: e.target.value })}
+              onChange={(e) => update(block.key, { title: e.target.value } as Partial<T>)}
               autoFocus={!block.title && !block.description}
               placeholder={titlePlaceholder}
               aria-label={`Titre de ${itemNoun} ${j + 1} ${ariaContext}`}
@@ -126,16 +132,17 @@ export function TextBlockList({
           </div>
           <textarea
             value={block.description}
-            onChange={(e) => update(block.key, { description: e.target.value })}
+            onChange={(e) => update(block.key, { description: e.target.value } as Partial<T>)}
             placeholder={descriptionPlaceholder}
             aria-label={`Description de ${itemNoun} ${j + 1} ${ariaContext}`}
             className="w-full h-16 bg-white/5 border border-white/15 focus:border-white/30 rounded-lg p-2.5 text-white text-[13px] outline-none transition-colors resize-y leading-relaxed placeholder:text-white/30"
           />
+          {renderExtra?.(block, j, (patch) => update(block.key, patch))}
         </div>
       ))}
       <button
         type="button"
-        onClick={() => onChange([...blocks, createEmptyTextBlock()])}
+        onClick={() => onChange([...blocks, createBlock()])}
         className="flex items-center gap-1.5 px-2.5 py-1 border border-dashed border-white/20 hover:border-[#E3CCCD]/40 text-white/50 hover:text-white text-[11px] rounded-lg transition-all"
       >
         <Plus className="w-3 h-3" /> {addLabel}
@@ -144,17 +151,19 @@ export function TextBlockList({
   );
 }
 
-/** Évolutions d'une aptitude aux niveaux supérieurs : niveau, titre facultatif, description et sorts. */
+/** Évolutions d'une aptitude, ou d'une de ses options, aux niveaux supérieurs : niveau, titre facultatif, description et sorts. */
 function UpgradeList({
   upgrades,
   onChange,
   spellOptions,
   ariaContext,
+  addLabel = "Ajouter un niveau supérieur",
 }: {
   upgrades: DndFeatureUpgradeDraft[];
   onChange: (upgrades: DndFeatureUpgradeDraft[]) => void;
   spellOptions: DndSpellOption[];
   ariaContext: string;
+  addLabel?: string;
 }) {
   const update = (key: string, patch: Partial<DndFeatureUpgradeDraft>) => onChange(upgrades.map((u) => (u.key === key ? { ...u, ...patch } : u)));
   return (
@@ -216,7 +225,7 @@ function UpgradeList({
         onClick={() => onChange([...upgrades, createEmptyUpgrade()])}
         className="flex items-center gap-1.5 px-2.5 py-1 border border-dashed border-white/20 hover:border-[#E3CCCD]/40 text-white/50 hover:text-white text-[11px] rounded-lg transition-all"
       >
-        <Plus className="w-3 h-3" /> Ajouter un niveau supérieur
+        <Plus className="w-3 h-3" /> {addLabel}
       </button>
     </div>
   );
@@ -429,6 +438,7 @@ export function DndFeatureEditor({
               {showEffects && (
                 <TextBlockList
                   blocks={feature.effects}
+                  createBlock={createEmptyTextBlock}
                   onChange={(effects) => update(feature.key, { effects })}
                   heading="Effets"
                   itemNoun="l'effet"
@@ -441,7 +451,21 @@ export function DndFeatureEditor({
 
               <TextBlockList
                 blocks={feature.options}
+                createBlock={createEmptyOption}
                 onChange={(options) => update(feature.key, { options })}
+                renderExtra={
+                  showUpgrades
+                    ? (option, j, updateOption) => (
+                        <UpgradeList
+                          upgrades={option.upgrades}
+                          onChange={(upgrades) => updateOption({ upgrades })}
+                          spellOptions={spellOptions}
+                          ariaContext={`de l'option ${j + 1} ${ctx}`}
+                          addLabel="Ajouter un niveau supérieur à l'option"
+                        />
+                      )
+                    : undefined
+                }
                 heading="Options"
                 itemNoun="l'option"
                 addLabel="Ajouter une option"

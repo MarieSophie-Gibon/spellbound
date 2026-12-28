@@ -221,8 +221,8 @@ describe("options des traits", () => {
       ],
     });
     expect(payload.traits[0].options).toEqual([
-      { title: "Ailes célestes", description: "Vitesse de vol" },
-      { title: "Linceul nécrotique", description: "" },
+      { title: "Ailes célestes", description: "Vitesse de vol", upgrades: [] },
+      { title: "Linceul nécrotique", description: "", upgrades: [] },
     ]);
   });
 
@@ -235,10 +235,10 @@ describe("options des traits", () => {
   it("lit les options depuis la base (absentes = aucune) et fait l'aller-retour", () => {
     expect(parseSpeciesTraits([{ title: "A" }, { title: "B", options: [{ title: "X" }, { description: "" }, "bruit"] }]).map((t) => t.options)).toEqual([
       [],
-      [{ title: "X", description: "" }],
+      [{ title: "X", description: "", upgrades: [] }],
     ]);
-    const roundTrip = speciesToDraft(species({ traits: [{ ...passive("Révélation"), options: [{ title: "Ailes", description: "Vol" }] }] }));
+    const roundTrip = speciesToDraft(species({ traits: [{ ...passive("Révélation"), options: [{ title: "Ailes", description: "Vol", upgrades: [] }] }] }));
     expect(roundTrip.traits[0].options).toMatchObject([{ title: "Ailes", description: "Vol" }]);
-    expect(speciesDraftToPayload(roundTrip).traits[0].options).toEqual([{ title: "Ailes", description: "Vol" }]);
+    expect(speciesDraftToPayload(roundTrip).traits[0].options).toEqual([{ title: "Ailes", description: "Vol", upgrades: [] }]);
   });
 });

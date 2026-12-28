@@ -78,7 +78,7 @@ const feature = (title: string, level: number, options: string[] = []): DndFeatu
   spell_ids: [],
   upgrades: [],
   effects: [],
-  options: options.map((o) => ({ title: o, description: "" })),
+  options: options.map((o) => ({ title: o, description: "", upgrades: [] })),
 });
 
 const progression = createDefaultProgression().map((row) => ({
