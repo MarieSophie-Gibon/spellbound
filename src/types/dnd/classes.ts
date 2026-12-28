@@ -736,12 +736,15 @@ export function formatStartingEquipment(options: DndStartingEquipmentOption[], e
   return options.map((option, i) => `(${startingOptionLetter(i)}) ${describe(option)}`).join(" ; ou ");
 }
 
-/** Titres des aptitudes obtenues à chaque niveau, puis de celles qui y évoluent (« Rage (amélioration) »), pour la colonne « Aptitudes » du tableau. */
+/** Titres des aptitudes obtenues à chaque niveau, puis de celles qui y évoluent, elles ou une de leurs options (« Rage (amélioration) »), pour la colonne « Aptitudes » du tableau. */
 export function featuresByLevel(features: DndFeature[]): Map<number, string[]> {
   const map = new Map<number, string[]>();
   const add = (level: number, title: string) => map.set(level, [...(map.get(level) ?? []), title]);
   for (const feature of features) add(feature.level, feature.title);
-  for (const feature of features) for (const level of new Set(feature.upgrades.map((u) => u.level))) add(level, `${feature.title} (amélioration)`);
+  for (const feature of features) {
+    const upgrades = [...feature.upgrades, ...feature.options.flatMap((o) => o.upgrades)];
+    for (const level of new Set(upgrades.map((u) => u.level))) add(level, `${feature.title} (amélioration)`);
+  }
   return map;
 }
 

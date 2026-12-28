@@ -1,5 +1,5 @@
 import { parseDecimal } from "@/types/dnd/equipment";
-import type { DndFeature, DndFeatureActivation, DndFeatureDraft, DndFeatureRecovery, DndFeatureUses, DndTextBlock, DndTextBlockDraft } from "@/types/dnd/features";
+import type { DndFeature, DndFeatureActivation, DndFeatureDraft, DndFeatureRecovery, DndFeatureUses, DndFeatureOption, DndFeatureOptionDraft } from "@/types/dnd/features";
 import {
   DND_FEATURE_ACTIVATIONS,
   DND_FEATURE_RECOVERIES,
@@ -7,7 +7,7 @@ import {
   FEATURE_MAX_USES,
   cleanFeatures,
   createEmptyFeature,
-  createEmptyTextBlock,
+  createEmptyOption,
   featureRecoveryLabel,
   featureToDraft,
   formatFeatureUsage,
@@ -70,8 +70,8 @@ export const SPECIES_SIZE_CHOICE_RULE = "Plusieurs tailles : le joueur choisit l
 export type DndTraitActivation = DndFeatureActivation;
 export type DndTraitRecovery = DndFeatureRecovery;
 export type DndTraitUses = DndFeatureUses;
-export type DndTraitOption = DndTextBlock;
-export type DndTraitOptionDraft = DndTextBlockDraft;
+export type DndTraitOption = DndFeatureOption;
+export type DndTraitOptionDraft = DndFeatureOptionDraft;
 export type DndSpeciesTrait = DndFeature;
 export type DndSpeciesTraitDraft = DndFeatureDraft;
 
@@ -81,7 +81,7 @@ export {
   DND_MAX_CHARACTER_LEVEL,
   FEATURE_MAX_USES as TRAIT_MAX_USES,
   createEmptyFeature as createEmptyTrait,
-  createEmptyTextBlock as createEmptyTraitOption,
+  createEmptyOption as createEmptyTraitOption,
   parseFeatures as parseSpeciesTraits,
   cleanFeatures as cleanSpeciesTraits,
   featureToDraft as traitToDraft,

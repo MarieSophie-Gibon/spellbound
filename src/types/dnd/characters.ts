@@ -484,9 +484,12 @@ export function featuresUnlockedAt(
   );
 }
 
-/** Aptitudes déjà acquises (avant `level`) qui évoluent en passant au niveau `level`. */
+/** Aptitudes déjà acquises (avant `level`) qui évoluent en passant au niveau `level`, elles-mêmes ou par l'option retenue. */
 export function featuresUpgradedAt(ctx: Pick<DndCharacterContext, "cls" | "subclass" | "species">, level: number, choices: Record<string, string> = {}): DndGrantedFeature[] {
-  return grantedFeatures(ctx, level - 1, choices).filter((g) => g.feature.upgrades.some((u) => u.level === level));
+  return grantedFeatures(ctx, level - 1, choices).filter((g) => {
+    const chosen = g.feature.options.find((o) => o.title === g.choice);
+    return [...g.feature.upgrades, ...(chosen?.upgrades ?? [])].some((u) => u.level === level);
+  });
 }
 
 /** Aptitudes à options dont le choix reste à faire. */

@@ -4,6 +4,7 @@ import { featuresByLevel, rowToClass } from "@/types/dnd/classes";
 import {
   cleanFeatures,
   createEmptyFeature,
+  createEmptyOption,
   createEmptyUpgrade,
   featureToDraft,
   formatFeatureUsage,
@@ -66,5 +67,35 @@ describe("niveaux supérieurs", () => {
     const ctx = { cls, subclass: null, species: null };
     expect(featuresUpgradedAt(ctx, 5).map((g) => g.feature.title)).toEqual(["Inspiration"]);
     expect(featuresUpgradedAt(ctx, 6)).toEqual([]);
+  });
+});
+
+describe("niveaux supérieurs d'une option", () => {
+  const withOption = (level: string, title = "Tueur de colosses") =>
+    draft({ level: "3", options: [{ ...createEmptyOption(), title, upgrades: [upgrade({ level, title: "2d8", spell_ids: ["s1"] })] }] });
+
+  it("fait l'aller-retour et garde une option sans évolution", () => {
+    const [saved] = cleanFeatures([withOption("11")]);
+    expect(saved.options).toEqual([{ title: "Tueur de colosses", description: "", upgrades: [{ level: 11, title: "2d8", description: "", spell_ids: ["s1"] }] }]);
+    expect(parseFeatures([saved])).toEqual([saved]);
+    expect(cleanFeatures([featureToDraft(saved)])).toEqual([saved]);
+    expect(parseFeatures([{ title: "A", options: [{ title: "X" }] }])[0].options).toEqual([{ title: "X", description: "", upgrades: [] }]);
+  });
+
+  it("valide le niveau et le titre de l'option", () => {
+    expect(validateFeatures([withOption("11")], "aptitude")).toBeNull();
+    expect(validateFeatures([withOption("3")], "aptitude")).toBe(
+      "« Inspiration », option « Tueur de colosses » : chaque niveau supérieur doit être un entier entre 4 et 20.",
+    );
+    expect(validateFeatures([withOption("11", "")], "aptitude")).toBe("« Inspiration » : chaque option doit avoir un titre.");
+  });
+
+  it("n'améliore l'aptitude du personnage que si l'option est celle retenue", () => {
+    const features = parseFeatures([{ title: "Proie", level: 3, options: [{ title: "Colosses", upgrades: [{ level: 11, title: "2d8" }] }, { title: "Horde" }] }]);
+    expect(featuresByLevel(features).get(11)).toEqual(["Proie (amélioration)"]);
+    const cls = { ...rowToClass({ id: "c", name: "Rôdeur" } as Parameters<typeof rowToClass>[0]), features };
+    const at = (choice: string) => featuresUpgradedAt({ cls, subclass: null, species: null }, 11, { "classe:3:proie": choice });
+    expect(at("Colosses")).toHaveLength(1);
+    expect(at("Horde")).toEqual([]);
   });
 });

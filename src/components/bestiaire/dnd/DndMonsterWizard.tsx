@@ -3,6 +3,7 @@ import { RecapField, RecapGrid, RecapImage, RecapSection, WizardRecap } from "@/
 import { DndImagePicker } from "@/components/compendium/dnd/DndImagePicker";
 import { DndImageFramer } from "@/components/compendium/dnd/DndImageFramer";
 import { TextBlockList } from "@/components/compendium/dnd/DndFeatureEditor";
+import { createEmptyTextBlock } from "@/types/dnd/features";
 import { DndWizardShell, Field, Pill, lineInput, textArea, titleInput } from "@/components/compendium/dnd/DndWizardKit";
 import { resolveStep, type WizardStep } from "@/components/compendium/dnd/wizardSteps";
 import { useDndImageDraft } from "@/hooks/systems/dnd5e/compendium/useDndImageDraft";
@@ -393,6 +394,7 @@ export function DndMonsterWizard({ onClose, onSuccess, kind = "monster", save, v
             <h3 className="font-serif text-lg text-white">Traits</h3>
             <p className="text-[11px] text-white/40 italic">Particularités du monstre (ex : Odorat aiguisé, Tactique de meute).</p>
             <TextBlockList
+              createBlock={createEmptyTextBlock}
               blocks={draft.traits}
               onChange={(traits) => update("traits", traits)}
               heading="Traits"
@@ -407,6 +409,7 @@ export function DndMonsterWizard({ onClose, onSuccess, kind = "monster", save, v
             <h3 className="font-serif text-lg text-white">Actions</h3>
             <p className="text-[11px] text-white/40 italic">Attaques et autres actions (ex : Morsure, Attaques multiples).</p>
             <TextBlockList
+              createBlock={createEmptyTextBlock}
               blocks={draft.actions}
               onChange={(actions) => update("actions", actions)}
               heading="Actions"
