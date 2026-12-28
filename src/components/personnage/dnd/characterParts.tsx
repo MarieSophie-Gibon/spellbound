@@ -4,6 +4,7 @@ import { DndSpellWizard } from "@/components/compendium/dnd/sorts/DndSpellWizard
 import { useDndClassOptions } from "@/hooks/systems/dnd5e/compendium/useDndSpells";
 import type { DndGrantedFeature, DndSpellLimits } from "@/types/dnd/characters";
 import { FEATURE_SOURCE_LABELS } from "@/types/dnd/characters";
+import { formatResourceCost } from "@/types/dnd/features";
 import type { DndSpell } from "@/types/dnd/spells";
 import { spellLevelLabel } from "@/types/dnd/spells";
 
@@ -29,10 +30,13 @@ export function FeatureChoicePicker({
   features,
   choices,
   onChoose,
+  resourceName,
 }: {
   features: DndGrantedFeature[];
   choices: Record<string, string>;
   onChoose: (key: string, option: string) => void;
+  /** Nom de la ressource de la classe, pour afficher le coût des options. */
+  resourceName?: string | null;
 }) {
   const withOptions = features.filter((g) => g.feature.options.length > 0);
   if (withOptions.length === 0) return null;
@@ -65,6 +69,9 @@ export function FeatureChoicePicker({
                     <p className={`text-[12px] font-medium flex items-center gap-1.5 ${active ? "text-[#E3CCCD]" : "text-white/80"}`}>
                       {active && <Check className="w-3 h-3" />}
                       {option.title}
+                      {option.resource_cost !== null && (
+                        <span className="text-[11px] font-normal text-[#f4a261]">{formatResourceCost(option.resource_cost, resourceName)}</span>
+                      )}
                     </p>
                     {option.description && <p className="text-[11px] text-white/55 leading-relaxed mt-0.5 whitespace-pre-wrap">{option.description}</p>}
                   </button>

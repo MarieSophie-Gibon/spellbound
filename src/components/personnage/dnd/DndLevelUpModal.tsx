@@ -236,7 +236,7 @@ export function DndLevelUpModal({ character, ctx, subclasses, spells, feats, onC
               ))}
             </div>
           )}
-          <FeatureChoicePicker features={unlocked} choices={allChoices} onChoose={(key, option) => setChoices((c) => ({ ...c, [key]: option }))} />
+          <FeatureChoicePicker resourceName={cls?.resource_name} features={unlocked} choices={allChoices} onChoose={(key, option) => setChoices((c) => ({ ...c, [key]: option }))} />
         </Section>
 
         {/* APTITUDES QUI ÉVOLUENT */}

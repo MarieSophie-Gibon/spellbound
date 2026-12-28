@@ -479,6 +479,7 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
           {granted.some((g) => g.feature.options.length > 0) && (
             <Field label="Options à choisir">
               <FeatureChoicePicker
+                resourceName={cls?.resource_name}
                 features={granted}
                 choices={draft.feature_choices}
                 onChoose={(key, option) => update("feature_choices", { ...draft.feature_choices, [key]: option })}

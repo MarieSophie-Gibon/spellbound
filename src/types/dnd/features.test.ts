@@ -3,6 +3,7 @@ import { featuresUpgradedAt } from "@/types/dnd/characters";
 import { featuresByLevel, rowToClass } from "@/types/dnd/classes";
 import {
   cleanFeatures,
+  createEmptyEffect,
   createEmptyFeature,
   createEmptyOption,
   createEmptyUpgrade,
@@ -76,10 +77,10 @@ describe("niveaux supérieurs d'une option", () => {
 
   it("fait l'aller-retour et garde une option sans évolution", () => {
     const [saved] = cleanFeatures([withOption("11")]);
-    expect(saved.options).toEqual([{ title: "Tueur de colosses", description: "", upgrades: [{ level: 11, title: "2d8", description: "", spell_ids: ["s1"] }] }]);
+    expect(saved.options).toEqual([{ title: "Tueur de colosses", description: "", resource_cost: null, upgrades: [{ level: 11, title: "2d8", description: "", spell_ids: ["s1"] }] }]);
     expect(parseFeatures([saved])).toEqual([saved]);
     expect(cleanFeatures([featureToDraft(saved)])).toEqual([saved]);
-    expect(parseFeatures([{ title: "A", options: [{ title: "X" }] }])[0].options).toEqual([{ title: "X", description: "", upgrades: [] }]);
+    expect(parseFeatures([{ title: "A", options: [{ title: "X" }] }])[0].options).toEqual([{ title: "X", description: "", resource_cost: null, upgrades: [] }]);
   });
 
   it("valide le niveau et le titre de l'option", () => {
@@ -97,5 +98,33 @@ describe("niveaux supérieurs d'une option", () => {
     const at = (choice: string) => featuresUpgradedAt({ cls, subclass: null, species: null }, 11, { "classe:3:proie": choice });
     expect(at("Colosses")).toHaveLength(1);
     expect(at("Horde")).toEqual([]);
+  });
+});
+
+describe("coût d'un effet ou d'une option", () => {
+  const metamagie = (cost: string) =>
+    draft({
+      title: "Métamagie",
+      effects: [{ ...createEmptyEffect(), title: "Regain", resourceCost: cost }],
+      options: [
+        { ...createEmptyOption(), title: "Sort accéléré", resourceCost: "2" },
+        { ...createEmptyOption(), title: "Sans coût" },
+      ],
+    });
+
+  it("s'enregistre même sur une aptitude passive et fait l'aller-retour", () => {
+    const [saved] = cleanFeatures([metamagie("1")]);
+    expect(saved).toMatchObject({ activation: "passif", resource_cost: null });
+    expect(saved.effects.map((e) => e.resource_cost)).toEqual([1]);
+    expect(saved.options.map((o) => o.resource_cost)).toEqual([2, null]);
+    expect(parseFeatures([saved])).toEqual([saved]);
+    expect(cleanFeatures([featureToDraft(saved)])).toEqual([saved]);
+  });
+
+  it("accepte un coût vide et refuse un coût invalide", () => {
+    expect(validateFeatures([metamagie("")], "aptitude")).toBeNull();
+    for (const bad of ["0", "x", "100"]) {
+      expect(validateFeatures([metamagie(bad)], "aptitude")).toBe("« Métamagie », effet « Regain » : le coût en points doit être un entier entre 1 et 99, ou vide.");
+    }
   });
 });
