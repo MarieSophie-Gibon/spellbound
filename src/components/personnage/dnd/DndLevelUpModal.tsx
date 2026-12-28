@@ -13,6 +13,7 @@ import {
   averageHitPointGain,
   classSpellList,
   featuresUnlockedAt,
+  featuresUpgradedAt,
   finalAbilities,
   hitDieSize,
   isFeatFeature,
@@ -76,6 +77,8 @@ export function DndLevelUpModal({ character, ctx, subclasses, spells, feats, onC
   const levelCtx = { ...ctx, subclass: subclass ?? null };
   const allChoices = { ...character.feature_choices, ...choices };
   const unlocked = featuresUnlockedAt(levelCtx, target, allChoices, needsSubclass && !!subclassId);
+  const unlockedKeys = new Set(unlocked.map((g) => g.key));
+  const upgraded = featuresUpgradedAt(levelCtx, target, allChoices).filter((g) => !unlockedKeys.has(g.key));
   const offersFeat = unlocked.some((g) => isFeatFeature(g.feature));
   const [featOpen, setFeatOpen] = useState(offersFeat);
 
@@ -223,7 +226,8 @@ export function DndLevelUpModal({ character, ctx, subclasses, spells, feats, onC
                   <DndFeatureCard
                     feature={g.feature}
                     num={i + 1}
-                    spell={g.feature.spell_id ? (spellsById.get(g.feature.spell_id) ?? null) : null}
+                    spellsById={spellsById}
+                    characterLevel={target}
                     spellsLoaded
                     resourceName={cls?.resource_name}
                     usesColumns={cls ? classUsesColumns(cls) : undefined}
@@ -234,6 +238,28 @@ export function DndLevelUpModal({ character, ctx, subclasses, spells, feats, onC
           )}
           <FeatureChoicePicker features={unlocked} choices={allChoices} onChoose={(key, option) => setChoices((c) => ({ ...c, [key]: option }))} />
         </Section>
+
+        {/* APTITUDES QUI ÉVOLUENT */}
+        {upgraded.length > 0 && (
+          <Section title="Aptitudes améliorées">
+            <div className="space-y-2">
+              {upgraded.map((g, i) => (
+                <div key={g.key} className="space-y-1">
+                  <FeatureSourceBadge granted={g} />
+                  <DndFeatureCard
+                    feature={g.feature}
+                    num={i + 1}
+                    spellsById={spellsById}
+                    characterLevel={target}
+                    spellsLoaded
+                    resourceName={cls?.resource_name}
+                    usesColumns={cls ? classUsesColumns(cls) : undefined}
+                  />
+                </div>
+              ))}
+            </div>
+          </Section>
+        )}
 
         {/* DON / AMÉLIORATION */}
         <section className="rounded-2xl border border-white/10 bg-white/3 px-5 py-4 space-y-3">

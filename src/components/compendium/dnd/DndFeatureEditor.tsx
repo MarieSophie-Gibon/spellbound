@@ -1,9 +1,11 @@
 import { AppSelect } from "@/components/ui/AppSelect";
 import type { ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { DndSpellPicker, type DndSpellOption } from "@/components/compendium/dnd/DndSpellPicker";
-import type { DndFeatureDraft, DndTextBlockDraft, DndUsesColumn } from "@/types/dnd/features";
-import { DND_FEATURE_ACTIVATIONS, DND_FEATURE_RECOVERIES, cleanFeatures, createEmptyFeature, createEmptyTextBlock } from "@/types/dnd/features";
+import { DndSpellMultiPicker, type DndSpellOption } from "@/components/compendium/dnd/DndSpellPicker";
+import type { DndFeatureDraft, DndFeatureUpgradeDraft, DndTextBlockDraft, DndUsesColumn } from "@/types/dnd/features";
+import { DND_FEATURE_ACTIVATIONS, DND_FEATURE_RECOVERIES, cleanFeatures, createEmptyFeature, createEmptyTextBlock, createEmptyUpgrade } from "@/types/dnd/features";
+import type { DndAbility } from "@/types/dnd/compendium";
+import { DND_ABILITY_LABELS } from "@/types/dnd/spells";
 
 /** Vocabulaire de l'éditeur : « trait spécial » pour une espèce, « aptitude » pour une classe. */
 export interface DndFeatureEditorLabels {
@@ -27,6 +29,8 @@ interface DndFeatureEditorProps {
   resourceName?: string | null;
   /** Affiche la liste « Effets » (aptitudes de classe). */
   showEffects?: boolean;
+  /** Affiche la liste « Niveaux supérieurs » (aptitudes de classe). */
+  showUpgrades?: boolean;
   /** Sans ressource : explique comment en définir une, à la place du coût en points. */
   resourceHint?: string;
   /** Colonnes du tableau d'évolution qui peuvent donner les utilisations (ex. Rages). */
@@ -140,6 +144,84 @@ export function TextBlockList({
   );
 }
 
+/** Évolutions d'une aptitude aux niveaux supérieurs : niveau, titre facultatif, description et sorts. */
+function UpgradeList({
+  upgrades,
+  onChange,
+  spellOptions,
+  ariaContext,
+}: {
+  upgrades: DndFeatureUpgradeDraft[];
+  onChange: (upgrades: DndFeatureUpgradeDraft[]) => void;
+  spellOptions: DndSpellOption[];
+  ariaContext: string;
+}) {
+  const update = (key: string, patch: Partial<DndFeatureUpgradeDraft>) => onChange(upgrades.map((u) => (u.key === key ? { ...u, ...patch } : u)));
+  return (
+    <div className="space-y-2">
+      {upgrades.length > 0 && <p className={smallLabel}>Niveaux supérieurs ({upgrades.length})</p>}
+      {upgrades.map((upgrade, j) => {
+        const ctx = `du niveau supérieur ${j + 1} ${ariaContext}`;
+        return (
+          <div key={upgrade.key} className="ml-4 border-l-2 border-emerald-200/30 pl-3 space-y-1.5">
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-1.5 shrink-0">
+                <span className={smallLabel}>Niveau</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={upgrade.level}
+                  onChange={(e) => update(upgrade.key, { level: e.target.value })}
+                  autoFocus={!upgrade.level && !upgrade.title && !upgrade.description}
+                  placeholder="ex: 9"
+                  aria-label={`Niveau de personnage ${ctx}`}
+                  className="w-12 bg-transparent border-b border-[#E3CCCD]/50 py-0.5 text-center text-sm text-white outline-none transition-colors placeholder:text-white/25"
+                />
+              </label>
+              <input
+                type="text"
+                value={upgrade.title}
+                onChange={(e) => update(upgrade.key, { title: e.target.value })}
+                placeholder="Titre (facultatif)"
+                aria-label={`Titre ${ctx}`}
+                className="flex-1 min-w-0 bg-transparent border-b border-white/15 focus:border-[#E3CCCD]/50 py-1 outline-none text-white text-[13px] font-medium placeholder:text-white/30"
+              />
+              <button
+                type="button"
+                onClick={() => onChange(upgrades.filter((u) => u.key !== upgrade.key))}
+                aria-label={`Supprimer le niveau supérieur ${j + 1} ${ariaContext}`}
+                className="p-1 text-white/30 hover:text-red-400 transition-colors shrink-0"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <textarea
+              value={upgrade.description}
+              onChange={(e) => update(upgrade.key, { description: e.target.value })}
+              placeholder="Ce qui change à ce niveau..."
+              aria-label={`Description ${ctx}`}
+              className="w-full h-16 bg-white/5 border border-white/15 focus:border-white/30 rounded-lg p-2.5 text-white text-[13px] outline-none transition-colors resize-y leading-relaxed placeholder:text-white/30"
+            />
+            <DndSpellMultiPicker
+              spells={spellOptions}
+              value={upgrade.spell_ids}
+              onChange={(spell_ids) => update(upgrade.key, { spell_ids })}
+              label={`Sorts liés ${ctx}`}
+            />
+          </div>
+        );
+      })}
+      <button
+        type="button"
+        onClick={() => onChange([...upgrades, createEmptyUpgrade()])}
+        className="flex items-center gap-1.5 px-2.5 py-1 border border-dashed border-white/20 hover:border-[#E3CCCD]/40 text-white/50 hover:text-white text-[11px] rounded-lg transition-all"
+      >
+        <Plus className="w-3 h-3" /> Ajouter un niveau supérieur
+      </button>
+    </div>
+  );
+}
+
 /**
  * Éditeur d'une liste d'aptitudes (traits d'espèce, aptitudes de classe ou de sous-classe).
  * À placer dans la zone défilante d'un wizard (padding px-8 py-7) : la barre d'ajout y reste collée en haut.
@@ -152,15 +234,16 @@ export function DndFeatureEditor({
   resourceName,
   usesColumns = [],
   showEffects,
+  showUpgrades,
   resourceHint,
   intro,
 }: DndFeatureEditorProps) {
   const savedCount = cleanFeatures(features).length;
   const spellsById = new Map(spellOptions.map((s) => [s.id, s]));
   const update = (key: string, patch: Partial<DndFeatureDraft>) => onChange(features.map((f) => (f.key === key ? { ...f, ...patch } : f)));
-  /** Relie un sort ; une aptitude encore sans titre prend le nom du sort. */
-  const pickSpell = (feature: DndFeatureDraft, spellId: string | null) =>
-    update(feature.key, { spell_id: spellId, ...(spellId && !feature.title.trim() ? { title: spellsById.get(spellId)?.name ?? "" } : {}) });
+  /** Relie des sorts ; une aptitude encore sans titre prend le nom du premier. */
+  const pickSpells = (feature: DndFeatureDraft, spellIds: string[]) =>
+    update(feature.key, { spell_ids: spellIds, ...(spellIds.length && !feature.title.trim() ? { title: spellsById.get(spellIds[0])?.name ?? "" } : {}) });
   const hasResource = !!resourceName?.trim();
 
   return (
@@ -249,6 +332,18 @@ export function DndFeatureEditor({
                       <Pill active={usesMode === "maitrise"} onClick={() => update(feature.key, { usesMode: "maitrise" })}>
                         Bonus de maîtrise
                       </Pill>
+                      <span className="text-[11px] text-white/35">ou</span>
+                      <label className="flex items-center gap-1.5" title="Autant d'utilisations que le modificateur de la caractéristique (minimum 1).">
+                        <span className={`text-[11px] ${usesMode === "caracteristique" ? "text-[#E3CCCD]" : "text-white/40"}`}>modificateur de</span>
+                        <AppSelect
+                          variant="box"
+                          value={usesMode === "caracteristique" ? (feature.usesAbility ?? "") : ""}
+                          onValueChange={(v) => update(feature.key, { usesMode: v ? "caracteristique" : "nombre", usesAbility: (v || null) as DndAbility | null })}
+                          aria-label={`Caractéristique qui donne les utilisations ${ctx}`}
+                          className={`w-auto! min-w-24 py-0.5! px-1.5! text-[11px]! ${usesMode === "caracteristique" ? "border-[#E3CCCD]/50" : "text-white/45!"}`}
+                          options={[{ value: "", label: "—", muted: true }, ...Object.entries(DND_ABILITY_LABELS).map(([value, label]) => ({ value, label }))]}
+                        />
+                      </label>
                       {usesColumns.length > 0 && (
                         <>
                           <span className="text-[11px] text-white/35">ou</span>
@@ -308,16 +403,16 @@ export function DndFeatureEditor({
                     onChange={(e) => update(feature.key, { linkSpell: e.target.checked })}
                     className="w-3.5 h-3.5 accent-[#E3CCCD] cursor-pointer"
                   />
-                  <span className={`text-[12px] ${feature.linkSpell ? "text-[#E3CCCD]" : "text-white/60"}`}>Relié à un sort</span>
+                  <span className={`text-[12px] ${feature.linkSpell ? "text-[#E3CCCD]" : "text-white/60"}`}>Relié à un ou plusieurs sorts</span>
                 </label>
                 {feature.linkSpell && (
                   <div className="flex-1 min-w-56 animate-in fade-in">
-                    <DndSpellPicker
+                    <DndSpellMultiPicker
                       spells={spellOptions}
-                      value={feature.spell_id}
-                      onChange={(spellId) => pickSpell(feature, spellId)}
-                      label={`Sort lié ${ctx}`}
-                      autoFocus={!feature.spell_id}
+                      value={feature.spell_ids}
+                      onChange={(spellIds) => pickSpells(feature, spellIds)}
+                      label={`Sorts liés ${ctx}`}
+                      autoFocus={feature.spell_ids.length === 0}
                     />
                   </div>
                 )}
@@ -354,6 +449,15 @@ export function DndFeatureEditor({
                 descriptionPlaceholder="Effet de cette option..."
                 ariaContext={ctx}
               />
+
+              {showUpgrades && (
+                <UpgradeList
+                  upgrades={feature.upgrades}
+                  onChange={(upgrades) => update(feature.key, { upgrades })}
+                  spellOptions={spellOptions}
+                  ariaContext={ctx}
+                />
+              )}
             </div>
           </div>
         );

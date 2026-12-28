@@ -1056,7 +1056,8 @@ export function DndCharacterSheetView({ character, ctx, spells, feats, playerNam
                     <DndFeatureCard
                       feature={g.feature}
                       num={i + 1}
-                      spell={g.feature.spell_id ? (spellsById.get(g.feature.spell_id) ?? null) : null}
+                      spellsById={spellsById}
+                      characterLevel={character.level}
                       spellsLoaded={spells.length > 0}
                       resourceName={source === "espece" ? null : cls?.resource_name}
                       usesColumns={cls && source !== "espece" ? classUsesColumns(cls) : undefined}

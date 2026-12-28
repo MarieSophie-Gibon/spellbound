@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { DndSpellCard } from "@/components/compendium/dnd/sorts/DndSpellCard";
-import type { DndFeature, DndTextBlock, DndUsesColumn } from "@/types/dnd/features";
+import type { DndFeature, DndFeatureUpgrade, DndTextBlock, DndUsesColumn } from "@/types/dnd/features";
 import { formatFeatureUsage, formatFeatureUsageDetail } from "@/types/dnd/features";
 import type { DndSpell } from "@/types/dnd/spells";
 
@@ -43,11 +43,75 @@ function BlockList({ heading, blocks, tone }: { heading: string; blocks: DndText
   );
 }
 
+function LinkedSpell({ spell }: { spell: DndSpell }) {
+  const [open, setOpen] = useState(false);
+  return <DndSpellCard spell={spell} isOpen={open} onToggle={() => setOpen((o) => !o)} readOnly />;
+}
+
+/** Sorts accordés par une aptitude ou l'une de ses évolutions, dépliables un par un. */
+function LinkedSpells({ ids, spellsById, spellsLoaded }: { ids: string[]; spellsById: Map<string, DndSpell>; spellsLoaded: boolean }) {
+  const found = ids.map((id) => spellsById.get(id)).filter((s): s is DndSpell => !!s);
+  const missing = ids.length - found.length;
+  return (
+    <>
+      {found.length > 0 && (
+        <div className="pt-0.5 space-y-1">
+          <p className="text-[9px] uppercase tracking-widest text-violet-200/70">{found.length > 1 ? "Sorts accordés" : "Sort accordé"}</p>
+          {found.map((spell) => (
+            <LinkedSpell key={spell.id} spell={spell} />
+          ))}
+        </div>
+      )}
+      {spellsLoaded && missing > 0 && (
+        <p className="text-[11px] text-white/35 italic">
+          {missing > 1
+            ? `${missing} sorts liés introuvables (supprimés ou non visibles dans cette campagne).`
+            : "Sort lié introuvable (supprimé ou non visible dans cette campagne)."}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Évolutions aux niveaux supérieurs ; avec `characterLevel`, celles pas encore atteintes sont estompées. */
+function UpgradeBlocks({
+  upgrades,
+  characterLevel,
+  spellsById,
+  spellsLoaded,
+}: {
+  upgrades: DndFeatureUpgrade[];
+  characterLevel?: number;
+  spellsById: Map<string, DndSpell>;
+  spellsLoaded: boolean;
+}) {
+  if (upgrades.length === 0) return null;
+  return (
+    <div className="space-y-1.5 pt-0.5">
+      <p className="text-[9px] uppercase tracking-widest text-emerald-200/70">Niveaux supérieurs</p>
+      {upgrades.map((upgrade, j) => {
+        const upcoming = characterLevel !== undefined && upgrade.level > characterLevel;
+        return (
+          <div key={j} className={`rounded-md border border-white/8 bg-white/3 px-2.5 py-1.5 space-y-1 ${upcoming ? "opacity-50" : ""}`}>
+            <p className="text-[12px] font-medium text-emerald-200">
+              Niveau {upgrade.level}
+              {upgrade.title && ` · ${upgrade.title}`}
+              {upcoming && <span className="font-normal italic text-white/60"> (à venir)</span>}
+            </p>
+            {upgrade.description && <p className="text-[12px] text-white/65 leading-relaxed whitespace-pre-wrap">{upgrade.description}</p>}
+            <LinkedSpells ids={upgrade.spell_ids} spellsById={spellsById} spellsLoaded={spellsLoaded} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 interface DndFeatureCardProps {
   feature: DndFeature;
   num: number;
-  /** Sort lié, résolu par l'appelant ; null s'il est introuvable. */
-  spell: DndSpell | null;
+  /** Sorts du compendium, pour afficher les sorts liés. */
+  spellsById: Map<string, DndSpell>;
   /** Faux pendant le chargement des sorts : évite d'annoncer un sort introuvable trop tôt. */
   spellsLoaded: boolean;
   /** Nom de la ressource de la classe, pour afficher un coût en points. */
@@ -56,11 +120,12 @@ interface DndFeatureCardProps {
   usesColumns?: DndUsesColumn[];
   /** « trait », « aptitude » : pour l'infobulle du niveau. */
   noun?: string;
+  /** Niveau du personnage : distingue les évolutions acquises de celles à venir. */
+  characterLevel?: number;
 }
 
 /** Carte d'une aptitude dans une fiche (trait d'espèce, aptitude de classe ou de sous-classe). */
-export function DndFeatureCard({ feature, num, spell, spellsLoaded, resourceName, usesColumns, noun = "aptitude" }: DndFeatureCardProps) {
-  const [spellOpen, setSpellOpen] = useState(false);
+export function DndFeatureCard({ feature, num, spellsById, spellsLoaded, resourceName, usesColumns, noun = "aptitude", characterLevel }: DndFeatureCardProps) {
   const style = ACTIVATION_STYLES[feature.activation];
   const usage = formatFeatureUsageDetail(feature, { resourceName, usesColumns });
 
@@ -88,15 +153,8 @@ export function DndFeatureCard({ feature, num, spell, spellsLoaded, resourceName
       )}
       <BlockList heading="Effets" blocks={feature.effects} tone="effect" />
       <BlockList heading="Options au choix" blocks={feature.options} tone="option" />
-      {feature.spell_id &&
-        (spell ? (
-          <div className="pt-0.5">
-            <p className="text-[9px] uppercase tracking-widest text-violet-200/70 mb-1">Sort accordé</p>
-            <DndSpellCard spell={spell} isOpen={spellOpen} onToggle={() => setSpellOpen((o) => !o)} readOnly />
-          </div>
-        ) : (
-          spellsLoaded && <p className="text-[11px] text-white/35 italic">Sort lié introuvable (supprimé ou non visible dans cette campagne).</p>
-        ))}
+      <LinkedSpells ids={feature.spell_ids} spellsById={spellsById} spellsLoaded={spellsLoaded} />
+      <UpgradeBlocks upgrades={feature.upgrades} characterLevel={characterLevel} spellsById={spellsById} spellsLoaded={spellsLoaded} />
     </div>
   );
 }
@@ -108,6 +166,7 @@ export function DndFeatureCardList({
   resourceName,
   usesColumns,
   noun,
+  characterLevel,
   emptyLabel,
 }: {
   features: DndFeature[];
@@ -117,6 +176,8 @@ export function DndFeatureCardList({
   /** Colonnes du tableau d'évolution, pour nommer celle qui donne les utilisations. */
   usesColumns?: DndUsesColumn[];
   noun?: string;
+  /** Niveau du personnage : distingue les évolutions acquises de celles à venir. */
+  characterLevel?: number;
   emptyLabel: string;
 }) {
   if (features.length === 0) return <p className="text-sm font-light text-white/40 italic">{emptyLabel}</p>;
@@ -128,11 +189,12 @@ export function DndFeatureCardList({
           key={i}
           feature={feature}
           num={i + 1}
-          spell={feature.spell_id ? (spellsById.get(feature.spell_id) ?? null) : null}
+          spellsById={spellsById}
           spellsLoaded={!!spells}
           resourceName={resourceName}
           usesColumns={usesColumns}
           noun={noun}
+          characterLevel={characterLevel}
         />
       ))}
     </div>
@@ -149,6 +211,15 @@ function RecapBlocks({ blocks }: { blocks: DndTextBlock[] }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+function RecapSpells({ ids, spellNames }: { ids: string[]; spellNames: Map<string, string> }) {
+  if (ids.length === 0) return null;
+  return (
+    <p className="text-[12px] text-violet-200/80">
+      ✦ {ids.length > 1 ? "Sorts" : "Sort"} : {ids.map((id) => spellNames.get(id) ?? "Sort introuvable").join(", ")}
+    </p>
   );
 }
 
@@ -178,7 +249,7 @@ export function DndFeatureRecapList({
               — Niveau {feature.level} · {formatFeatureUsage(feature, { resourceName, usesColumns })}
             </span>
           </p>
-          {feature.spell_id && <p className="text-[12px] text-violet-200/80">✦ Sort : {spellNames.get(feature.spell_id) ?? "Sort introuvable"}</p>}
+          <RecapSpells ids={feature.spell_ids} spellNames={spellNames} />
           {feature.description ? (
             <p className="text-white/85 font-light whitespace-pre-wrap">{feature.description}</p>
           ) : (
@@ -194,6 +265,23 @@ export function DndFeatureRecapList({
             <>
               <p className="mt-1 text-[10px] uppercase tracking-widest text-[#E3CCCD]/60">Options</p>
               <RecapBlocks blocks={feature.options} />
+            </>
+          )}
+          {feature.upgrades.length > 0 && (
+            <>
+              <p className="mt-1 text-[10px] uppercase tracking-widest text-emerald-200/70">Niveaux supérieurs</p>
+              <ul className="mt-1 ml-1 space-y-1 text-[12px]">
+                {feature.upgrades.map((upgrade, j) => (
+                  <li key={j}>
+                    <span className="text-[#E3CCCD]/90">
+                      Niveau {upgrade.level}
+                      {upgrade.title && ` · ${upgrade.title}`}
+                    </span>
+                    {upgrade.description && <span className="text-white/65 font-light"> : {upgrade.description}</span>}
+                    <RecapSpells ids={upgrade.spell_ids} spellNames={spellNames} />
+                  </li>
+                ))}
+              </ul>
             </>
           )}
         </li>

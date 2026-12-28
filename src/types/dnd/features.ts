@@ -1,21 +1,26 @@
 /**
  * Aptitudes du compendium D&D, communes aux traits d'espèce, aux aptitudes de classe
  * et aux aptitudes de sous-classe : niveau, passif / actif, utilisations ou coût en
- * points de ressource, récupération, sort lié, effets et options au choix.
+ * points de ressource, récupération, sorts liés, effets, options au choix et évolutions
+ * aux niveaux supérieurs.
  * Stockées en jsonb : [{ title, description, level, activation, uses, resource_cost,
- * recovery, spell_id, effects, options }].
+ * recovery, spell_ids, effects, options, upgrades }]. L'ancien champ `spell_id` (un seul sort)
+ * est encore lu.
  */
+
+import type { DndAbility } from "@/types/dnd/compendium";
+import { DND_ABILITY_LABELS } from "@/types/dnd/spells";
 
 export type DndFeatureActivation = "passif" | "actif";
 /** « repos_long_partiel » : une utilisation revient à chaque repos court, toutes au repos long. */
 export type DndFeatureRecovery = "repos_court" | "repos_long" | "repos_long_partiel";
 /**
- * Nombre d'utilisations d'une aptitude active : fixe, égal au bonus de maîtrise, ou lu dans
- * une colonne du tableau d'évolution de la classe au niveau du personnage (ex. colonne Rages).
+ * Nombre d'utilisations d'une aptitude active : fixe, égal au bonus de maîtrise, au modificateur
+ * d'une caractéristique (minimum 1), ou lu dans une colonne du tableau d'évolution de la classe au niveau du personnage (ex. colonne Rages).
  */
-export type DndFeatureUses = number | "maitrise" | { column: string };
+export type DndFeatureUses = number | "maitrise" | { ability: DndAbility } | { column: string };
 /** Comment se mesure l'usage d'une aptitude active. */
-export type DndFeatureUsesMode = "nombre" | "maitrise" | "tableau" | "ressource";
+export type DndFeatureUsesMode = "nombre" | "maitrise" | "caracteristique" | "tableau" | "ressource";
 
 /** Colonne du tableau d'évolution qui peut donner le nombre d'utilisations d'une aptitude. */
 export interface DndUsesColumn {
@@ -48,6 +53,24 @@ export interface DndTextBlockDraft extends DndTextBlock {
   key: string;
 }
 
+/** Évolution d'une aptitude à un niveau supérieur du personnage. */
+export interface DndFeatureUpgrade {
+  /** Niveau de personnage à partir duquel l'évolution s'applique (supérieur à celui de l'aptitude). */
+  level: number;
+  /** Facultatif : le niveau suffit à identifier l'évolution. */
+  title: string;
+  description: string;
+  /** Sorts du compendium accordés à ce niveau (vide si aucun). */
+  spell_ids: string[];
+}
+
+/** Évolution en cours d'édition : `key` sert uniquement de clé React stable. */
+export interface DndFeatureUpgradeDraft extends Omit<DndFeatureUpgrade, "level"> {
+  key: string;
+  /** Saisie libre du niveau de personnage. */
+  level: string;
+}
+
 /** Une aptitude telle qu'enregistrée. */
 export interface DndFeature {
   title: string;
@@ -61,12 +84,14 @@ export interface DndFeature {
   resource_cost: number | null;
   /** Aptitude active en utilisations uniquement ; null si passive ou payée en points de ressource. */
   recovery: DndFeatureRecovery | null;
-  /** Sort du compendium accordé par l'aptitude (dnd_spells.id), ou null. */
-  spell_id: string | null;
+  /** Sorts du compendium accordés par l'aptitude (dnd_spells.id), dans l'ordre de saisie. */
+  spell_ids: string[];
   /** Effets, qui s'appliquent tous (vide si aucun). */
   effects: DndTextBlock[];
   /** Options au choix, dans l'ordre de saisie (vide si aucune). */
   options: DndTextBlock[];
+  /** Évolutions aux niveaux supérieurs, triées par niveau (vide si aucune). */
+  upgrades: DndFeatureUpgrade[];
 }
 
 /** Aptitude en cours d'édition : `key` sert uniquement de clé React stable. */
@@ -84,12 +109,15 @@ export interface DndFeatureDraft {
   resourceCost: string;
   /** Colonne du tableau d'évolution choisie (mode « tableau »). */
   usesColumn: string | null;
+  /** Caractéristique dont le modificateur donne les utilisations (mode « caracteristique »). */
+  usesAbility: DndAbility | null;
   recovery: DndFeatureRecovery;
-  /** Case « Relié à un sort » : sans elle, `spell_id` est ignoré à l'enregistrement. */
+  /** Case « Relié à un ou plusieurs sorts » : sans elle, `spell_ids` est ignoré à l'enregistrement. */
   linkSpell: boolean;
-  spell_id: string | null;
+  spell_ids: string[];
   effects: DndTextBlockDraft[];
   options: DndTextBlockDraft[];
+  upgrades: DndFeatureUpgradeDraft[];
 }
 
 let featureKeySeq = 0;
@@ -106,11 +134,13 @@ export function createEmptyFeature(): DndFeatureDraft {
     uses: "1",
     resourceCost: "1",
     usesColumn: null,
+    usesAbility: null,
     recovery: "repos_long",
     linkSpell: false,
-    spell_id: null,
+    spell_ids: [],
     effects: [],
     options: [],
+    upgrades: [],
   };
 }
 
@@ -121,6 +151,13 @@ export function createEmptyTextBlock(): DndTextBlockDraft {
   return { key: `block-${blockKeySeq}`, title: "", description: "" };
 }
 
+let upgradeKeySeq = 0;
+
+export function createEmptyUpgrade(): DndFeatureUpgradeDraft {
+  upgradeKeySeq += 1;
+  return { key: `upgrade-${upgradeKeySeq}`, level: "", title: "", description: "", spell_ids: [] };
+}
+
 // ── Lecture depuis la base ─────────────────────────────────────────────
 
 const isRecord = (item: unknown): item is Record<string, unknown> => !!item && typeof item === "object";
@@ -129,6 +166,33 @@ const isCount = (value: unknown): value is number => typeof value === "number" &
 const isLevel = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= DND_MAX_CHARACTER_LEVEL;
 const isRecovery = (value: unknown): value is DndFeatureRecovery => DND_FEATURE_RECOVERIES.some((r) => r.value === value);
+
+const isAbility = (value: unknown): value is DndAbility => typeof value === "string" && Object.hasOwn(DND_ABILITY_LABELS, value);
+
+/** Sorts liés, sans doublon ; à défaut de `spell_ids`, lit l'ancien champ `spell_id`. */
+function parseSpellIds(item: Record<string, unknown>): string[] {
+  const raw = Array.isArray(item.spell_ids) ? item.spell_ids : [item.spell_id];
+  return [...new Set(raw.filter((id): id is string => typeof id === "string" && !!id))];
+}
+
+/** Évolutions lues depuis le jsonb, triées par niveau : ignore celles sans niveau valide ou sans contenu. */
+function parseUpgrades(value: unknown): DndFeatureUpgrade[] {
+  if (!Array.isArray(value)) return [];
+  const upgrades = value.filter(isRecord).flatMap((item): DndFeatureUpgrade[] => {
+    if (!isLevel(item.level)) return [];
+    const upgrade = { level: item.level, title: asText(item.title), description: asText(item.description), spell_ids: parseSpellIds(item) };
+    return upgrade.title.trim() || upgrade.description.trim() || upgrade.spell_ids.length ? [upgrade] : [];
+  });
+  return sortFeaturesByLevel(upgrades);
+}
+
+function parseUses(value: unknown): DndFeatureUses {
+  if (isRecord(value)) {
+    if (typeof value.column === "string" && value.column) return { column: value.column };
+    if (isAbility(value.ability)) return { ability: value.ability };
+  }
+  return value === "maitrise" ? "maitrise" : isCount(value) ? value : 1;
+}
 
 /** Blocs lus depuis le jsonb : ignore ce qui n'est pas exploitable. */
 export function parseTextBlocks(value: unknown): DndTextBlock[] {
@@ -153,24 +217,28 @@ export function parseFeatures(value: unknown): DndFeature[] {
         title: asText(item.title),
         description: asText(item.description),
         level: isLevel(item.level) ? item.level : 1,
-        spell_id: typeof item.spell_id === "string" && item.spell_id ? item.spell_id : null,
+        spell_ids: parseSpellIds(item),
         effects: parseTextBlocks(item.effects),
         options: parseTextBlocks(item.options),
+        upgrades: parseUpgrades(item.upgrades),
       };
       if (item.activation !== "actif") return { ...base, activation: "passif", uses: null, resource_cost: null, recovery: null };
       const recovery = isRecovery(item.recovery) ? item.recovery : "repos_long";
       // Payée en points de ressource : c'est la ressource qui se récupère, pas l'aptitude.
       if (isCount(item.resource_cost)) return { ...base, activation: "actif", uses: null, resource_cost: item.resource_cost, recovery: null };
-      const column = isRecord(item.uses) && typeof item.uses.column === "string" && item.uses.column ? item.uses.column : null;
-      const uses: DndFeatureUses = column ? { column } : item.uses === "maitrise" ? "maitrise" : isCount(item.uses) ? item.uses : 1;
-      return { ...base, activation: "actif", uses, resource_cost: null, recovery };
+      return { ...base, activation: "actif", uses: parseUses(item.uses), resource_cost: null, recovery };
     })
     .filter((f) => f.title.trim() || f.description.trim());
 }
 
 /** Utilisations lues dans une colonne du tableau d'évolution. */
 export function isColumnUses(uses: DndFeatureUses | null): uses is { column: string } {
-  return !!uses && typeof uses === "object";
+  return !!uses && typeof uses === "object" && "column" in uses;
+}
+
+/** Utilisations égales au modificateur d'une caractéristique. */
+export function isAbilityUses(uses: DndFeatureUses | null): uses is { ability: DndAbility } {
+  return !!uses && typeof uses === "object" && "ability" in uses;
 }
 
 // ── Brouillon ↔ aptitude ───────────────────────────────────────────────
@@ -187,6 +255,21 @@ function cleanTextBlocks(blocks: DndTextBlock[]): DndTextBlock[] {
   return blocks.map((b) => ({ title: b.title.trim(), description: b.description.trim() })).filter((b) => b.title || b.description);
 }
 
+/** Évolutions à enregistrer : triées par niveau, sans celles qui n'ont ni titre, ni description, ni sort. */
+function cleanUpgrades(upgrades: DndFeatureUpgradeDraft[]): DndFeatureUpgrade[] {
+  const cleaned = upgrades
+    .map((u) => ({
+      // Le niveau est obligatoire : vide = invalide.
+      level: parseCount(u.level, DND_MAX_CHARACTER_LEVEL) ?? NaN,
+      title: u.title.trim(),
+      description: u.description.trim(),
+      spell_ids: u.spell_ids,
+    }))
+    .filter((u) => u.title || u.description || u.spell_ids.length > 0);
+  // Un niveau invalide fausserait le tri ; validateFeatures le refuse de toute façon.
+  return cleaned.some((u) => Number.isNaN(u.level)) ? cleaned : sortFeaturesByLevel(cleaned);
+}
+
 /** Brouillon → aptitude enregistrée (textes nettoyés, usage vidé pour une aptitude passive). */
 function draftToFeature(draft: DndFeatureDraft): DndFeature {
   const base = {
@@ -194,9 +277,10 @@ function draftToFeature(draft: DndFeatureDraft): DndFeature {
     description: draft.description.trim(),
     // Le niveau est obligatoire : vide = invalide.
     level: parseCount(draft.level, DND_MAX_CHARACTER_LEVEL) ?? NaN,
-    spell_id: draft.linkSpell ? draft.spell_id : null,
+    spell_ids: draft.linkSpell ? draft.spell_ids : [],
     effects: cleanTextBlocks(draft.effects),
     options: cleanTextBlocks(draft.options),
+    upgrades: cleanUpgrades(draft.upgrades),
   };
   if (draft.activation === "passif") return { ...base, activation: "passif", uses: null, resource_cost: null, recovery: null };
   if (draft.usesMode === "ressource") {
@@ -205,6 +289,10 @@ function draftToFeature(draft: DndFeatureDraft): DndFeature {
   if (draft.usesMode === "tableau") {
     // Colonne manquante : null, signalé par validateFeatures.
     return { ...base, activation: "actif", uses: draft.usesColumn ? { column: draft.usesColumn } : null, resource_cost: null, recovery: draft.recovery };
+  }
+  if (draft.usesMode === "caracteristique") {
+    // Caractéristique manquante : null, signalé par validateFeatures.
+    return { ...base, activation: "actif", uses: draft.usesAbility ? { ability: draft.usesAbility } : null, resource_cost: null, recovery: draft.recovery };
   }
   const uses = draft.usesMode === "maitrise" ? "maitrise" : parseCount(draft.uses, FEATURE_MAX_USES);
   return { ...base, activation: "actif", uses, resource_cost: null, recovery: draft.recovery };
@@ -215,6 +303,13 @@ export function cleanFeatures(drafts: DndFeatureDraft[]): DndFeature[] {
   return drafts.filter((f) => f.title.trim() || f.description.trim() || f.linkSpell).map(draftToFeature);
 }
 
+function usesModeOf(feature: DndFeature): DndFeatureUsesMode {
+  if (feature.resource_cost !== null) return "ressource";
+  if (isColumnUses(feature.uses)) return "tableau";
+  if (isAbilityUses(feature.uses)) return "caracteristique";
+  return feature.uses === "maitrise" ? "maitrise" : "nombre";
+}
+
 export function featureToDraft(feature: DndFeature): DndFeatureDraft {
   const toBlockDraft = (b: DndTextBlock) => ({ ...createEmptyTextBlock(), ...b });
   return {
@@ -223,15 +318,17 @@ export function featureToDraft(feature: DndFeature): DndFeatureDraft {
     description: feature.description,
     level: String(feature.level),
     activation: feature.activation,
-    usesMode: feature.resource_cost !== null ? "ressource" : isColumnUses(feature.uses) ? "tableau" : feature.uses === "maitrise" ? "maitrise" : "nombre",
+    usesMode: usesModeOf(feature),
     uses: typeof feature.uses === "number" ? String(feature.uses) : "1",
     resourceCost: feature.resource_cost !== null ? String(feature.resource_cost) : "1",
     usesColumn: isColumnUses(feature.uses) ? feature.uses.column : null,
+    usesAbility: isAbilityUses(feature.uses) ? feature.uses.ability : null,
     recovery: feature.recovery ?? "repos_long",
-    linkSpell: !!feature.spell_id,
-    spell_id: feature.spell_id,
+    linkSpell: feature.spell_ids.length > 0,
+    spell_ids: feature.spell_ids,
     effects: feature.effects.map(toBlockDraft),
     options: feature.options.map(toBlockDraft),
+    upgrades: feature.upgrades.map((u) => ({ ...createEmptyUpgrade(), ...u, level: String(u.level) })),
   };
 }
 
@@ -242,18 +339,29 @@ export function featureToDraft(feature: DndFeature): DndFeatureDraft {
 export function validateFeatures(drafts: DndFeatureDraft[], noun: string): string | null {
   const features = cleanFeatures(drafts);
   if (features.some((f) => !f.title)) return `Chaque ${noun} doit avoir un titre.`;
-  const missingSpell = drafts.find((f) => f.linkSpell && !f.spell_id);
-  if (missingSpell) return `« ${missingSpell.title.trim() || "Sans titre"} » : choisissez le sort lié, ou décochez « Relié à un sort ».`;
+  const missingSpell = drafts.find((f) => f.linkSpell && f.spell_ids.length === 0);
+  if (missingSpell) return `« ${missingSpell.title.trim() || "Sans titre"} » : choisissez au moins un sort, ou décochez « Relié à un ou plusieurs sorts ».`;
   const untitledEffect = features.find((f) => f.effects.some((e) => !e.title));
   if (untitledEffect) return `« ${untitledEffect.title} » : chaque effet doit avoir un titre.`;
   const untitledOption = features.find((f) => f.options.some((o) => !o.title));
   if (untitledOption) return `« ${untitledOption.title} » : chaque option doit avoir un titre.`;
   const badLevel = features.find((f) => Number.isNaN(f.level));
   if (badLevel) return `« ${badLevel.title} » : le niveau de personnage doit être un entier entre 1 et ${DND_MAX_CHARACTER_LEVEL}.`;
+  for (const f of features) {
+    if (f.upgrades.some((u) => Number.isNaN(u.level) || u.level <= f.level)) {
+      return f.level >= DND_MAX_CHARACTER_LEVEL
+        ? `« ${f.title} » : une aptitude de niveau ${DND_MAX_CHARACTER_LEVEL} ne peut pas évoluer à un niveau supérieur.`
+        : `« ${f.title} » : chaque niveau supérieur doit être un entier entre ${f.level + 1} et ${DND_MAX_CHARACTER_LEVEL}.`;
+    }
+  }
   const badCost = features.find((f) => f.activation === "actif" && Number.isNaN(f.resource_cost));
   if (badCost) return `« ${badCost.title} » : le coût en points doit être un entier entre 1 et ${FEATURE_MAX_USES}.`;
   const missingColumn = drafts.find((d) => d.activation === "actif" && d.usesMode === "tableau" && !d.usesColumn && (d.title.trim() || d.description.trim()));
   if (missingColumn) return `« ${missingColumn.title.trim() || "Sans titre"} » : choisissez la colonne du tableau d'évolution qui donne les utilisations.`;
+  const missingAbility = drafts.find(
+    (d) => d.activation === "actif" && d.usesMode === "caracteristique" && !d.usesAbility && (d.title.trim() || d.description.trim()),
+  );
+  if (missingAbility) return `« ${missingAbility.title.trim() || "Sans titre"} » : choisissez la caractéristique qui donne les utilisations.`;
   const badUses = features.find(
     (f) => f.activation === "actif" && f.resource_cost === null && (f.uses === null || Number.isNaN(f.uses)),
   );
@@ -267,10 +375,17 @@ export function featureRecoveryLabel(recovery: string | null | undefined): strin
   return DND_FEATURE_RECOVERIES.find((r) => r.value === recovery)?.label ?? "";
 }
 
-/** « 1 utilisation », « 2 utilisations », « Utilisations : bonus de maîtrise ». */
+/** « modificateur de Charisme », « modificateur d'Intelligence ». */
+function abilityModifierLabel(ability: DndAbility): string {
+  const label = DND_ABILITY_LABELS[ability];
+  return `modificateur ${/^[AEIOU]/.test(label) ? "d'" : "de "}${label}`;
+}
+
+/** « 1 utilisation », « 2 utilisations », « Utilisations : bonus de maîtrise », « Utilisations : modificateur de Charisme (min. 1) ». */
 export function formatFeatureUses(uses: DndFeatureUses | null, columns?: DndUsesColumn[]): string {
   if (uses === null) return "";
   if (uses === "maitrise") return "Utilisations : bonus de maîtrise";
+  if (isAbilityUses(uses)) return `Utilisations : ${abilityModifierLabel(uses.ability)} (min. 1)`;
   if (isColumnUses(uses)) {
     const label = columns?.find((c) => c.key === uses.column)?.label;
     return label ? `Utilisations : colonne ${label} du tableau` : "Utilisations : selon le tableau d'évolution";

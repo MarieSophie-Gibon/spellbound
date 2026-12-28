@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { featuresUpgradedAt } from "@/types/dnd/characters";
+import { featuresByLevel, rowToClass } from "@/types/dnd/classes";
+import {
+  cleanFeatures,
+  createEmptyFeature,
+  createEmptyUpgrade,
+  featureToDraft,
+  formatFeatureUsage,
+  parseFeatures,
+  validateFeatures,
+  type DndFeatureDraft,
+  type DndFeatureUpgradeDraft,
+} from "@/types/dnd/features";
+
+const draft = (patch: Partial<DndFeatureDraft>): DndFeatureDraft => ({ ...createEmptyFeature(), title: "Inspiration", ...patch });
+const upgrade = (patch: Partial<DndFeatureUpgradeDraft>): DndFeatureUpgradeDraft => ({ ...createEmptyUpgrade(), ...patch });
+
+describe("utilisations selon une caractéristique", () => {
+  it("enregistre, relit et affiche le modificateur choisi", () => {
+    const [saved] = cleanFeatures([draft({ activation: "actif", usesMode: "caracteristique", usesAbility: "CHA" })]);
+    expect(saved).toMatchObject({ uses: { ability: "CHA" }, resource_cost: null, recovery: "repos_long" });
+    expect(parseFeatures([saved])).toEqual([saved]);
+    expect(featureToDraft(saved)).toMatchObject({ usesMode: "caracteristique", usesAbility: "CHA", usesColumn: null });
+    expect(formatFeatureUsage(saved)).toBe("Actif · Utilisations : modificateur de Charisme (min. 1) · Repos long");
+    expect(formatFeatureUsage({ ...saved, uses: { ability: "INT" } })).toContain("modificateur d'Intelligence");
+  });
+
+  it("exige une caractéristique et ignore une valeur inconnue en base", () => {
+    expect(validateFeatures([draft({ activation: "actif", usesMode: "caracteristique" })], "aptitude")).toContain("choisissez la caractéristique");
+    expect(parseFeatures([{ title: "A", activation: "actif", uses: { ability: "LUCK" } }])[0].uses).toBe(1);
+  });
+});
+
+describe("plusieurs sorts liés", () => {
+  it("garde tous les sorts, sans doublon à la lecture", () => {
+    const [saved] = cleanFeatures([draft({ linkSpell: true, spell_ids: ["s1", "s2"] })]);
+    expect(saved.spell_ids).toEqual(["s1", "s2"]);
+    expect(parseFeatures([{ title: "A", spell_ids: ["s1", "s1", 3, "s2"] }])[0].spell_ids).toEqual(["s1", "s2"]);
+  });
+});
+
+describe("niveaux supérieurs", () => {
+  it("nettoie, trie par niveau et fait l'aller-retour", () => {
+    const [saved] = cleanFeatures([
+      draft({ upgrades: [upgrade({ level: "9", spell_ids: ["s1", "s2"] }), upgrade({ level: "7" }), upgrade({ level: "5", title: " d8 ", description: " Le dé devient un d8. " })] }),
+    ]);
+    expect(saved.upgrades).toEqual([
+      { level: 5, title: "d8", description: "Le dé devient un d8.", spell_ids: [] },
+      { level: 9, title: "", description: "", spell_ids: ["s1", "s2"] },
+    ]);
+    expect(parseFeatures([saved])).toEqual([saved]);
+    expect(cleanFeatures([featureToDraft(saved)])).toEqual([saved]);
+  });
+
+  it("exige un niveau supérieur à celui de l'aptitude", () => {
+    const check = (level: string) => validateFeatures([draft({ level: "3", upgrades: [upgrade({ level, title: "d8" })] })], "aptitude");
+    expect(check("4")).toBeNull();
+    for (const bad of ["", "3", "21", "x"]) expect(check(bad)).toBe("« Inspiration » : chaque niveau supérieur doit être un entier entre 4 et 20.");
+  });
+
+  it("signale les évolutions dans le tableau de classe et à la montée de niveau", () => {
+    const features = parseFeatures([{ title: "Inspiration", level: 1, upgrades: [{ level: 5, title: "d8" }] }, { title: "Source", level: 5 }]);
+    expect(featuresByLevel(features).get(5)).toEqual(["Source", "Inspiration (amélioration)"]);
+    const cls = { ...rowToClass({ id: "c", name: "Barde" } as Parameters<typeof rowToClass>[0]), features };
+    const ctx = { cls, subclass: null, species: null };
+    expect(featuresUpgradedAt(ctx, 5).map((g) => g.feature.title)).toEqual(["Inspiration"]);
+    expect(featuresUpgradedAt(ctx, 6)).toEqual([]);
+  });
+});

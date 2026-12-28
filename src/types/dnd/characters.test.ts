@@ -75,7 +75,8 @@ const feature = (title: string, level: number, options: string[] = []): DndFeatu
   uses: null,
   resource_cost: null,
   recovery: null,
-  spell_id: null,
+  spell_ids: [],
+  upgrades: [],
   effects: [],
   options: options.map((o) => ({ title: o, description: "" })),
 });
