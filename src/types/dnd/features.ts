@@ -42,7 +42,7 @@ export const DND_FEATURE_RECOVERIES: { value: DndFeatureRecovery; label: string 
 export const FEATURE_MAX_USES = 99;
 export const DND_MAX_CHARACTER_LEVEL = 20;
 
-/** Bloc titre + description : effet d'une aptitude, base d'une option au choix. */
+/** Bloc titre + description : base d'un effet ou d'une option d'aptitude, trait ou action d'un monstre. */
 export interface DndTextBlock {
   title: string;
   description: string;
@@ -71,13 +71,24 @@ export interface DndFeatureUpgradeDraft extends Omit<DndFeatureUpgrade, "level">
   level: string;
 }
 
-/** Option au choix d'une aptitude, avec ses propres évolutions. */
-export interface DndFeatureOption extends DndTextBlock {
+/** Effet d'une aptitude, avec son coût éventuel. */
+export interface DndFeatureEffect extends DndTextBlock {
+  /** Coût en points de la ressource de la classe (ex. options de Métamagie) ; null si aucun. */
+  resource_cost: number | null;
+}
+
+export interface DndFeatureEffectDraft extends DndTextBlockDraft {
+  /** Saisie libre du coût en points de ressource ; vide = sans coût. */
+  resourceCost: string;
+}
+
+/** Option au choix d'une aptitude, avec son coût éventuel et ses propres évolutions. */
+export interface DndFeatureOption extends DndFeatureEffect {
   /** Évolutions de l'option aux niveaux supérieurs, triées par niveau (vide si aucune). */
   upgrades: DndFeatureUpgrade[];
 }
 
-export interface DndFeatureOptionDraft extends DndTextBlockDraft {
+export interface DndFeatureOptionDraft extends DndFeatureEffectDraft {
   upgrades: DndFeatureUpgradeDraft[];
 }
 
@@ -97,7 +108,7 @@ export interface DndFeature {
   /** Sorts du compendium accordés par l'aptitude (dnd_spells.id), dans l'ordre de saisie. */
   spell_ids: string[];
   /** Effets, qui s'appliquent tous (vide si aucun). */
-  effects: DndTextBlock[];
+  effects: DndFeatureEffect[];
   /** Options au choix, dans l'ordre de saisie (vide si aucune). */
   options: DndFeatureOption[];
   /** Évolutions aux niveaux supérieurs, triées par niveau (vide si aucune). */
@@ -125,7 +136,7 @@ export interface DndFeatureDraft {
   /** Case « Relié à un ou plusieurs sorts » : sans elle, `spell_ids` est ignoré à l'enregistrement. */
   linkSpell: boolean;
   spell_ids: string[];
-  effects: DndTextBlockDraft[];
+  effects: DndFeatureEffectDraft[];
   options: DndFeatureOptionDraft[];
   upgrades: DndFeatureUpgradeDraft[];
 }
@@ -161,8 +172,12 @@ export function createEmptyTextBlock(): DndTextBlockDraft {
   return { key: `block-${blockKeySeq}`, title: "", description: "" };
 }
 
+export function createEmptyEffect(): DndFeatureEffectDraft {
+  return { ...createEmptyTextBlock(), resourceCost: "" };
+}
+
 export function createEmptyOption(): DndFeatureOptionDraft {
-  return { ...createEmptyTextBlock(), upgrades: [] };
+  return { ...createEmptyEffect(), upgrades: [] };
 }
 
 let upgradeKeySeq = 0;
@@ -217,13 +232,24 @@ export function parseTextBlocks(value: unknown): DndTextBlock[] {
     .filter((b) => b.title.trim() || b.description.trim());
 }
 
-/** Options lues depuis le jsonb : comme les blocs, avec leurs évolutions. */
+function parseEffect(item: Record<string, unknown>): DndFeatureEffect {
+  return { title: asText(item.title), description: asText(item.description), resource_cost: isCount(item.resource_cost) ? item.resource_cost : null };
+}
+
+const hasText = (block: DndTextBlock) => !!(block.title.trim() || block.description.trim());
+
+/** Effets lus depuis le jsonb : comme les blocs, avec leur coût. */
+function parseEffects(value: unknown): DndFeatureEffect[] {
+  return Array.isArray(value) ? value.filter(isRecord).map(parseEffect).filter(hasText) : [];
+}
+
+/** Options lues depuis le jsonb : comme les effets, avec leurs évolutions. */
 function parseOptions(value: unknown): DndFeatureOption[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter(isRecord)
-    .map((item) => ({ title: asText(item.title), description: asText(item.description), upgrades: parseUpgrades(item.upgrades) }))
-    .filter((o) => o.title.trim() || o.description.trim());
+    .map((item) => ({ ...parseEffect(item), upgrades: parseUpgrades(item.upgrades) }))
+    .filter(hasText);
 }
 
 /**
@@ -241,7 +267,7 @@ export function parseFeatures(value: unknown): DndFeature[] {
         description: asText(item.description),
         level: isLevel(item.level) ? item.level : 1,
         spell_ids: parseSpellIds(item),
-        effects: parseTextBlocks(item.effects),
+        effects: parseEffects(item.effects),
         options: parseOptions(item.options),
         upgrades: parseUpgrades(item.upgrades),
       };
@@ -273,9 +299,14 @@ function parseCount(raw: string, max: number): number | null {
   return /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= max ? Number(value) : NaN;
 }
 
-/** Blocs à enregistrer : textes nettoyés, blocs entièrement vides retirés. */
-function cleanTextBlocks(blocks: DndTextBlock[]): DndTextBlock[] {
-  return blocks.map((b) => ({ title: b.title.trim(), description: b.description.trim() })).filter((b) => b.title || b.description);
+/** Textes nettoyés ; coût null si vide, NaN si invalide (refusé par validateFeatures). */
+function cleanEffect(draft: DndFeatureEffectDraft): DndFeatureEffect {
+  return { title: draft.title.trim(), description: draft.description.trim(), resource_cost: parseCount(draft.resourceCost, FEATURE_MAX_USES) };
+}
+
+/** Effets à enregistrer : un effet sans texte mais avec un coût est gardé (il lui faut un titre). */
+function cleanEffects(effects: DndFeatureEffectDraft[]): DndFeatureEffect[] {
+  return effects.map(cleanEffect).filter((e) => e.title || e.description || e.resource_cost !== null);
 }
 
 /** Évolutions à enregistrer : triées par niveau, sans celles qui n'ont ni titre, ni description, ni sort. */
@@ -293,11 +324,11 @@ function cleanUpgrades(upgrades: DndFeatureUpgradeDraft[]): DndFeatureUpgrade[] 
   return cleaned.some((u) => Number.isNaN(u.level)) ? cleaned : sortFeaturesByLevel(cleaned);
 }
 
-/** Options à enregistrer : une option sans texte mais avec une évolution est gardée (il lui faut un titre). */
+/** Options à enregistrer : une option sans texte mais avec un coût ou une évolution est gardée (il lui faut un titre). */
 function cleanOptions(options: DndFeatureOptionDraft[]): DndFeatureOption[] {
   return options
-    .map((o) => ({ title: o.title.trim(), description: o.description.trim(), upgrades: cleanUpgrades(o.upgrades) }))
-    .filter((o) => o.title || o.description || o.upgrades.length > 0);
+    .map((o) => ({ ...cleanEffect(o), upgrades: cleanUpgrades(o.upgrades) }))
+    .filter((o) => o.title || o.description || o.resource_cost !== null || o.upgrades.length > 0);
 }
 
 /** Brouillon → aptitude enregistrée (textes nettoyés, usage vidé pour une aptitude passive). */
@@ -308,7 +339,7 @@ function draftToFeature(draft: DndFeatureDraft): DndFeature {
     // Le niveau est obligatoire : vide = invalide.
     level: parseCount(draft.level, DND_MAX_CHARACTER_LEVEL) ?? NaN,
     spell_ids: draft.linkSpell ? draft.spell_ids : [],
-    effects: cleanTextBlocks(draft.effects),
+    effects: cleanEffects(draft.effects),
     options: cleanOptions(draft.options),
     upgrades: cleanUpgrades(draft.upgrades),
   };
@@ -341,7 +372,12 @@ function usesModeOf(feature: DndFeature): DndFeatureUsesMode {
 }
 
 export function featureToDraft(feature: DndFeature): DndFeatureDraft {
-  const toBlockDraft = (b: DndTextBlock) => ({ ...createEmptyTextBlock(), ...b });
+  const toEffectDraft = (e: DndFeatureEffect): DndFeatureEffectDraft => ({
+    ...createEmptyEffect(),
+    title: e.title,
+    description: e.description,
+    resourceCost: e.resource_cost !== null ? String(e.resource_cost) : "",
+  });
   const toUpgradeDraft = (u: DndFeatureUpgrade) => ({ ...createEmptyUpgrade(), ...u, level: String(u.level) });
   return {
     ...createEmptyFeature(),
@@ -357,8 +393,8 @@ export function featureToDraft(feature: DndFeature): DndFeatureDraft {
     recovery: feature.recovery ?? "repos_long",
     linkSpell: feature.spell_ids.length > 0,
     spell_ids: feature.spell_ids,
-    effects: feature.effects.map(toBlockDraft),
-    options: feature.options.map((o) => ({ ...toBlockDraft(o), upgrades: o.upgrades.map(toUpgradeDraft) })),
+    effects: feature.effects.map(toEffectDraft),
+    options: feature.options.map((o) => ({ ...toEffectDraft(o), upgrades: o.upgrades.map(toUpgradeDraft) })),
     upgrades: feature.upgrades.map(toUpgradeDraft),
   };
 }
@@ -386,6 +422,13 @@ export function validateFeatures(drafts: DndFeatureDraft[], noun: string): strin
       return f.level >= DND_MAX_CHARACTER_LEVEL
         ? `${name} : une aptitude de niveau ${DND_MAX_CHARACTER_LEVEL} ne peut pas évoluer à un niveau supérieur.`
         : `${name} : chaque niveau supérieur doit être un entier entre ${f.level + 1} et ${DND_MAX_CHARACTER_LEVEL}.`;
+    }
+  }
+  for (const f of features) {
+    const effect = f.effects.find((e) => Number.isNaN(e.resource_cost));
+    const bad = effect ?? f.options.find((o) => Number.isNaN(o.resource_cost));
+    if (bad) {
+      return `« ${f.title} », ${effect ? "effet" : "option"} « ${bad.title} » : le coût en points doit être un entier entre 1 et ${FEATURE_MAX_USES}, ou vide.`;
     }
   }
   const badCost = features.find((f) => f.activation === "actif" && Number.isNaN(f.resource_cost));

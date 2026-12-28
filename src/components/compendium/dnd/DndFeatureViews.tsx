@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { DndSpellCard } from "@/components/compendium/dnd/sorts/DndSpellCard";
-import type { DndFeature, DndFeatureUpgrade, DndTextBlock, DndUsesColumn } from "@/types/dnd/features";
-import { formatFeatureUsage, formatFeatureUsageDetail } from "@/types/dnd/features";
+import type { DndFeature, DndFeatureEffect, DndFeatureUpgrade, DndUsesColumn } from "@/types/dnd/features";
+import { formatFeatureUsage, formatFeatureUsageDetail, formatResourceCost } from "@/types/dnd/features";
 import type { DndSpell } from "@/types/dnd/spells";
 
 // Mêmes badges néon que les cartes de rang des voies COF.
@@ -22,15 +22,18 @@ const ACTIVATION_STYLES = {
   },
 } as const;
 
-function BlockList<T extends DndTextBlock>({
+function BlockList<T extends DndFeatureEffect>({
   heading,
   blocks,
   tone,
+  resourceName,
   renderExtra,
 }: {
   heading: string;
   blocks: T[];
   tone: "option" | "effect";
+  /** Nom de la ressource de la classe, pour afficher les coûts. */
+  resourceName?: string | null;
   /** Contenu supplémentaire sous un bloc (ex. évolutions d'une option). */
   renderExtra?: (block: T) => ReactNode;
 }) {
@@ -45,7 +48,12 @@ function BlockList<T extends DndTextBlock>({
             {j + 1}
           </span>
           <div className="min-w-0 flex-1">
-            <p className={`text-[12px] font-medium ${accent}`}>{block.title}</p>
+            <p className={`text-[12px] font-medium ${accent}`}>
+              {block.title}
+              {block.resource_cost !== null && (
+                <span className={`ml-2 text-[11px] font-normal ${ACTIVATION_STYLES.actif.text}`}>{formatResourceCost(block.resource_cost, resourceName)}</span>
+              )}
+            </p>
             {block.description && <p className="text-[12px] text-white/65 leading-relaxed whitespace-pre-wrap">{block.description}</p>}
             {renderExtra?.(block)}
           </div>
@@ -163,11 +171,12 @@ export function DndFeatureCard({ feature, num, spellsById, spellsLoaded, resourc
       {feature.description && (
         <p className={`border-l-2 ${style.border} pl-2 text-[12px] text-white/70 leading-relaxed whitespace-pre-wrap`}>{feature.description}</p>
       )}
-      <BlockList heading="Effets" blocks={feature.effects} tone="effect" />
+      <BlockList heading="Effets" blocks={feature.effects} tone="effect" resourceName={resourceName} />
       <BlockList
         heading="Options au choix"
         blocks={feature.options}
         tone="option"
+        resourceName={resourceName}
         renderExtra={(option) => (
           <UpgradeBlocks upgrades={option.upgrades} characterLevel={characterLevel} spellsById={spellsById} spellsLoaded={spellsLoaded} />
         )}
@@ -220,12 +229,13 @@ export function DndFeatureCardList({
   );
 }
 
-function RecapBlocks<T extends DndTextBlock>({ blocks, renderExtra }: { blocks: T[]; renderExtra?: (block: T) => ReactNode }) {
+function RecapBlocks<T extends DndFeatureEffect>({ blocks, resourceName, renderExtra }: { blocks: T[]; resourceName?: string | null; renderExtra?: (block: T) => ReactNode }) {
   return (
     <ol className="mt-1 ml-4 space-y-1 list-decimal list-outside text-[12px] marker:text-white/35">
       {blocks.map((block, j) => (
         <li key={j}>
           <span className="text-[#E3CCCD]/90">{block.title}</span>
+          {block.resource_cost !== null && <span className="text-white/45"> ({formatResourceCost(block.resource_cost, resourceName)})</span>}
           {block.description && <span className="text-white/65 font-light"> : {block.description}</span>}
           {renderExtra?.(block)}
         </li>
@@ -299,13 +309,17 @@ export function DndFeatureRecapList({
           {feature.effects.length > 0 && (
             <>
               <p className="mt-1 text-[10px] uppercase tracking-widest text-[#e9c46a]/70">Effets</p>
-              <RecapBlocks blocks={feature.effects} />
+              <RecapBlocks blocks={feature.effects} resourceName={resourceName} />
             </>
           )}
           {feature.options.length > 0 && (
             <>
               <p className="mt-1 text-[10px] uppercase tracking-widest text-[#E3CCCD]/60">Options</p>
-              <RecapBlocks blocks={feature.options} renderExtra={(option) => <RecapUpgrades upgrades={option.upgrades} spellNames={spellNames} />} />
+              <RecapBlocks
+                blocks={feature.options}
+                resourceName={resourceName}
+                renderExtra={(option) => <RecapUpgrades upgrades={option.upgrades} spellNames={spellNames} />}
+              />
             </>
           )}
           <RecapUpgrades upgrades={feature.upgrades} spellNames={spellNames} />

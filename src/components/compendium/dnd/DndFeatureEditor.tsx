@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { DndSpellMultiPicker, type DndSpellOption } from "@/components/compendium/dnd/DndSpellPicker";
 import type { DndFeatureDraft, DndFeatureUpgradeDraft, DndTextBlockDraft, DndUsesColumn } from "@/types/dnd/features";
-import { DND_FEATURE_ACTIVATIONS, DND_FEATURE_RECOVERIES, cleanFeatures, createEmptyFeature, createEmptyOption, createEmptyTextBlock, createEmptyUpgrade } from "@/types/dnd/features";
+import { DND_FEATURE_ACTIVATIONS, DND_FEATURE_RECOVERIES, cleanFeatures, createEmptyEffect, createEmptyFeature, createEmptyOption, createEmptyUpgrade } from "@/types/dnd/features";
 import type { DndAbility } from "@/types/dnd/compendium";
 import { DND_ABILITY_LABELS } from "@/types/dnd/spells";
 
@@ -148,6 +148,20 @@ export function TextBlockList<T extends DndTextBlockDraft>({
         <Plus className="w-3 h-3" /> {addLabel}
       </button>
     </div>
+  );
+}
+
+/** Coût facultatif d'un effet ou d'une option, en points de la ressource de la classe. */
+function BlockCost({ value, onChange, resourceName, label }: { value: string; onChange: (value: string) => void; resourceName?: string | null; label: string }) {
+  const name = resourceName?.trim();
+  // Classe sans ressource : un coût déjà enregistré reste visible, pour pouvoir l'effacer.
+  if (!name && !value) return null;
+  return (
+    <label className="flex items-center gap-2" title="Facultatif : laissez vide si l'utilisation ne coûte rien.">
+      <span className={smallLabel}>Coût</span>
+      <CountInput value={value} active onChange={onChange} label={label} />
+      <span className={`text-[11px] ${value ? "text-[#E3CCCD]" : "text-white/40"}`}>{name || "points (la classe n'a plus de ressource)"}</span>
+    </label>
   );
 }
 
@@ -438,7 +452,15 @@ export function DndFeatureEditor({
               {showEffects && (
                 <TextBlockList
                   blocks={feature.effects}
-                  createBlock={createEmptyTextBlock}
+                  createBlock={createEmptyEffect}
+                  renderExtra={(effect, j, updateEffect) => (
+                    <BlockCost
+                      value={effect.resourceCost}
+                      onChange={(resourceCost) => updateEffect({ resourceCost })}
+                      resourceName={resourceName}
+                      label={`Coût de l'effet ${j + 1} ${ctx}`}
+                    />
+                  )}
                   onChange={(effects) => update(feature.key, { effects })}
                   heading="Effets"
                   itemNoun="l'effet"
@@ -453,19 +475,25 @@ export function DndFeatureEditor({
                 blocks={feature.options}
                 createBlock={createEmptyOption}
                 onChange={(options) => update(feature.key, { options })}
-                renderExtra={
-                  showUpgrades
-                    ? (option, j, updateOption) => (
-                        <UpgradeList
-                          upgrades={option.upgrades}
-                          onChange={(upgrades) => updateOption({ upgrades })}
-                          spellOptions={spellOptions}
-                          ariaContext={`de l'option ${j + 1} ${ctx}`}
-                          addLabel="Ajouter un niveau supérieur à l'option"
-                        />
-                      )
-                    : undefined
-                }
+                renderExtra={(option, j, updateOption) => (
+                  <>
+                    <BlockCost
+                      value={option.resourceCost}
+                      onChange={(resourceCost) => updateOption({ resourceCost })}
+                      resourceName={resourceName}
+                      label={`Coût de l'option ${j + 1} ${ctx}`}
+                    />
+                    {showUpgrades && (
+                      <UpgradeList
+                        upgrades={option.upgrades}
+                        onChange={(upgrades) => updateOption({ upgrades })}
+                        spellOptions={spellOptions}
+                        ariaContext={`de l'option ${j + 1} ${ctx}`}
+                        addLabel="Ajouter un niveau supérieur à l'option"
+                      />
+                    )}
+                  </>
+                )}
                 heading="Options"
                 itemNoun="l'option"
                 addLabel="Ajouter une option"
