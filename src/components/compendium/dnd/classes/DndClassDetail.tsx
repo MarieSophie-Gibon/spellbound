@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDown, Image as ImageIcon, Loader2, Maximize2, Minimize2, Pencil, Plus, Trash2 } from "lucide-react";
 import { MagicCard } from "@/components/ui/MagicCard";
+import { SubclassSpellTable } from "@/components/compendium/dnd/classes/DndSpellTable";
 import { DndFeatureCardList } from "@/components/compendium/dnd/DndFeatureViews";
 import type { DndClass, DndSubclass } from "@/types/dnd/classes";
 import {
@@ -22,6 +23,8 @@ import type { DndSpell } from "@/types/dnd/spells";
 import { DND_ABILITY_LABELS } from "@/types/dnd/spells";
 
 interface DndClassDetailProps {
+  /** Noms des classes du compendium, pour la liste de sorts des sous-classes magiques. */
+  classNames?: Map<string, string>;
   cls: DndClass;
   /** Sorts du compendium, pour les aptitudes reliées à un sort ; undefined pendant le chargement. */
   spells?: DndSpell[];
@@ -46,6 +49,7 @@ type SectionId = "traits" | "evolution" | "aptitudes" | "sousclasses";
 
 /** Fiche complète d'une classe : traits de base, tableau d'évolution, aptitudes et sous-classes. */
 export function DndClassDetail({
+  classNames,
   cls,
   spells,
   equipmentNames,
@@ -280,6 +284,9 @@ export function DndClassDetail({
                   spells={spells}
                   resourceName={cls.resource_name}
                   usesColumns={usesColumns}
+                  // Une classe devenue magique garde son propre tableau : celui de la sous-classe ne s'applique plus.
+                  showMagic={!cls.is_spellcaster}
+                  classNames={classNames}
                   onEdit={readOnly || !onEditSubclass ? undefined : () => onEditSubclass(subclass)}
                   onDelete={readOnly || !onDeleteSubclass ? undefined : () => onDeleteSubclass(subclass)}
                 />
@@ -424,6 +431,8 @@ function SubclassPanel({
   spells,
   resourceName,
   usesColumns,
+  showMagic,
+  classNames,
   onEdit,
   onDelete,
 }: {
@@ -434,9 +443,13 @@ function SubclassPanel({
   spells?: DndSpell[];
   resourceName: string | null;
   usesColumns: DndUsesColumn[];
+  showMagic: boolean;
+  /** Noms des classes, pour nommer la liste de sorts. */
+  classNames?: Map<string, string>;
   onEdit?: () => void;
   onDelete?: () => void;
 }) {
+  const magic = showMagic ? subclass.spellcasting : null;
   return (
     <div
       data-subclass-id={subclass.id}
@@ -473,6 +486,21 @@ function SubclassPanel({
         <div className="px-3 pb-3 space-y-3">
           {subclass.description && <p className="text-[13px] font-light text-white/85 leading-relaxed whitespace-pre-wrap">{subclass.description}</p>}
           {subclass.source_book && <p className="text-[11px] text-white/40 italic">Source : {subclass.source_book}</p>}
+          {magic && (
+            <div className="space-y-2">
+              <p className="text-[9px] uppercase tracking-widest text-violet-200/70">Magie</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-1.5 text-[13px] text-white/90">
+                <StatRow label="Caractéristique d'incantation" value={DND_ABILITY_LABELS[magic.ability]} />
+                <StatRow label="Liste de sorts" value={classNames?.get(magic.spell_list_class_id ?? "") ?? "Classe introuvable"} />
+                <StatRow
+                  wide
+                  label="Emplacements de sorts"
+                  value={magic.slots_recovery === "repos_court" ? "Tous récupérés au repos court ou long" : "Tous récupérés au repos long"}
+                />
+              </div>
+              <SubclassSpellTable rows={magic.progression} entryLevel={subclass.entry_level} />
+            </div>
+          )}
           <DndFeatureCardList
             features={sortFeaturesByLevel(subclass.features)}
             spells={spells}

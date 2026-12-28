@@ -25,7 +25,7 @@ import {
   validateLevelUpBonuses,
 } from "@/types/dnd/characters";
 import type { DndSubclass } from "@/types/dnd/classes";
-import { classUsesColumns } from "@/types/dnd/classes";
+import { classUsesColumns, spellListClassId, withSubclassMagic } from "@/types/dnd/classes";
 import type { DndFeat } from "@/types/dnd/feats";
 import { featCategoryInfo } from "@/types/dnd/feats";
 import { abilityModifier, formatBonus } from "@/types/dnd/monsters";
@@ -82,10 +82,19 @@ export function DndLevelUpModal({ character, ctx, subclasses, spells, feats, onC
   const offersFeat = unlocked.some((g) => isFeatFeature(g.feature));
   const [featOpen, setFeatOpen] = useState(offersFeat);
 
-  const before = progressionRow(cls, character.level);
-  const after = progressionRow(cls, target);
-  const limits = spellLimits(cls, target);
-  const classSpells = classSpellList(spells, cls?.id ?? null);
+  // La sous-classe (déjà acquise ou choisie à ce niveau) peut apporter la magie d'une classe qui n'en a pas.
+  const caster = withSubclassMagic(cls, levelCtx.subclass);
+  const before = progressionRow(withSubclassMagic(cls, ctx.subclass), character.level);
+  const after = progressionRow(caster, target);
+  const limits = spellLimits(caster, target);
+  const spellClassId = spellListClassId(cls, levelCtx.subclass);
+  const classSpells = classSpellList(spells, spellClassId);
+  const pickSubclass = (id: string) => {
+    if (id === subclassId) return;
+    setSubclassId(id);
+    setCantripIds(character.cantrip_ids);
+    setSpellIds(character.spell_ids);
+  };
   const spellsById = new Map(spells.map((s) => [s.id, s]));
   const featOptions = useMemo(() => feats.filter((f) => f.category !== "origine"), [feats]);
   const abilitiesAfter = finalAbilities({ ...character, level: target, level_choices: [...character.level_choices, { level: target, hp_gain: hpGain, feat_id: featId, ability_bonuses: bonuses }] });
@@ -102,7 +111,7 @@ export function DndLevelUpModal({ character, ctx, subclasses, spells, feats, onC
     const to = after?.extras[col.key] ?? "";
     if (from !== to) changes.push({ label: col.label, from: from || "—", to: to || "—" });
   }
-  if (cls?.is_spellcaster) {
+  if (caster?.is_spellcaster) {
     if (before?.cantrips !== after?.cantrips) changes.push({ label: "Sorts mineurs", from: String(before?.cantrips ?? 0), to: String(after?.cantrips ?? 0) });
     if (before?.prepared !== after?.prepared) changes.push({ label: "Sorts préparés", from: String(before?.prepared ?? 0), to: String(after?.prepared ?? 0) });
     after?.slots.forEach((count, i) => {
@@ -198,7 +207,7 @@ export function DndLevelUpModal({ character, ctx, subclasses, spells, feats, onC
                   <button
                     key={s.id}
                     type="button"
-                    onClick={() => setSubclassId(s.id)}
+                    onClick={() => pickSubclass(s.id)}
                     aria-pressed={active}
                     className={`text-left rounded-xl border px-3 py-2.5 transition-all ${active ? "border-[#E3CCCD]/60 bg-[#E3CCCD]/12" : "border-white/10 hover:border-white/25 hover:bg-white/5"}`}
                   >
@@ -337,7 +346,7 @@ export function DndLevelUpModal({ character, ctx, subclasses, spells, feats, onC
           <Section title="Sorts">
             <CharacterSpellPicker
               campaignId={character.campaign_id}
-              classId={cls?.id ?? null}
+              classId={spellClassId}
               spells={classSpells}
               limits={limits}
               cantripIds={cantripIds}

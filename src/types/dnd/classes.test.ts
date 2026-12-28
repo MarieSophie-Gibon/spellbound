@@ -27,6 +27,9 @@ import {
   validateClassIdentity,
   validateClassProgression,
   validateSubclassIdentity,
+  rowToSubclass,
+  subclassToDraft,
+  validateSubclassSpellcasting,
 } from "@/types/dnd/classes";
 import { createEmptyFeature, formatFeatureUsage, parseFeatures } from "@/types/dnd/features";
 
@@ -359,5 +362,47 @@ describe("utilisations selon une colonne du tableau (Rage)", () => {
     expect(feature).toMatchObject({ uses: { column: "ressource" }, recovery: "repos_long_partiel" });
     const draft = classToDraft({ ...rowToClass({ ...baseRow, resource_name: "Rages" }), features: [feature] });
     expect(draft.features[0]).toMatchObject({ usesMode: "tableau", usesColumn: "ressource", recovery: "repos_long_partiel" });
+  });
+});
+
+describe("magie d'une sous-classe", () => {
+  const row = { id: "s1", class_id: "c1", name: "Chevalier occulte", description: null, entry_level: 3, source_book: null, features: [], campaign_id: null, is_custom: false, updated_at: "" };
+  const magicDraft = () => {
+    const base = createEmptySubclassDraft("c1");
+    return {
+      ...base,
+      name: "Chevalier occulte",
+      has_spellcasting: true,
+      spellcasting_ability: "INT" as const,
+      spell_list_class_id: "mage",
+      spell_progression: base.spell_progression.map((r) => ({ ...r, cantrips: "2", prepared: "3", slots: ["2", "", "", "", "1", "", "", "", ""] })),
+    };
+  };
+
+  it("n'enregistre ni les niveaux avant l'accès, ni les emplacements au-delà du maximum", () => {
+    const { spellcasting } = subclassDraftToPayload(magicDraft());
+    expect(spellcasting).toMatchObject({ ability: "INT", slots_recovery: "repos_long", spell_list_class_id: "mage" });
+    expect(spellcasting?.progression[1]).toEqual({ level: 2, cantrips: null, prepared: null, slots: Array(9).fill(0) });
+    expect(spellcasting?.progression[2]).toEqual({ level: 3, cantrips: 2, prepared: 3, slots: [2, 0, 0, 0, 0, 0, 0, 0, 0] });
+  });
+
+  it("fait l'aller-retour, et reste sans magie par défaut (y compris avant la migration)", () => {
+    const { spellcasting } = subclassDraftToPayload(magicDraft());
+    const saved = rowToSubclass({ ...row, spellcasting });
+    expect(saved.spellcasting).toEqual(spellcasting);
+    expect(subclassDraftToPayload(subclassToDraft(saved)).spellcasting).toEqual(spellcasting);
+    expect(rowToSubclass(row).spellcasting).toBeNull();
+    expect(subclassDraftToPayload(createEmptySubclassDraft("c1")).spellcasting).toBeNull();
+  });
+
+  it("exige la caractéristique et la liste de sorts, et contrôle les cases visibles", () => {
+    const draft = magicDraft();
+    expect(validateSubclassSpellcasting(draft)).toBeNull();
+    expect(validateSubclassSpellcasting({ ...draft, spellcasting_ability: null })).toMatch(/incantation/);
+    expect(validateSubclassSpellcasting({ ...draft, spell_list_class_id: null })).toMatch(/liste de sorts/);
+    const bad = (level: number) => ({ ...draft, spell_progression: draft.spell_progression.map((r) => (r.level === level ? { ...r, prepared: "x" } : r)) });
+    expect(validateSubclassSpellcasting(bad(5))).toMatch(/^Niveau 5/);
+    expect(validateSubclassSpellcasting(bad(2))).toBeNull();
+    expect(validateSubclassSpellcasting({ ...bad(5), has_spellcasting: false })).toBeNull();
   });
 });

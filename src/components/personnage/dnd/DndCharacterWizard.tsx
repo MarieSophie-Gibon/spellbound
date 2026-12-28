@@ -56,7 +56,7 @@ import {
   validateCharacterOrigins,
 } from "@/types/dnd/characters";
 import type { DndClass } from "@/types/dnd/classes";
-import { classUsesColumns, formatArmorTrainings, formatPrimaryAbilities, formatSavingThrows, formatStartingEquipment, formatWeaponTrainings, startingOptionLetter } from "@/types/dnd/classes";
+import { classUsesColumns, formatArmorTrainings, formatPrimaryAbilities, formatSavingThrows, formatStartingEquipment, formatWeaponTrainings, startingOptionLetter, spellListClassId, withSubclassMagic } from "@/types/dnd/classes";
 import type { DndEquipment } from "@/types/dnd/equipment";
 import { formatPrice } from "@/types/dnd/equipment";
 import { DND_MAX_CHARACTER_LEVEL } from "@/types/dnd/features";
@@ -154,8 +154,11 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
         ? d
         : { ...d, class_id: c.id, subclass_id: null, class_skills: [], class_equipment_option: 0, cantrip_ids: [], spell_ids: [] },
     );
+  // Classe sans magie : les sorts viennent de la sous-classe, ils partent avec elle.
+  const resetSubclassSpells = cls && !cls.is_spellcaster ? { cantrip_ids: [], spell_ids: [] } : {};
   const setLevel = (level: number) =>
-    setDraft((d) => ({ ...d, level, subclass_id: subclass && subclass.entry_level > level ? null : d.subclass_id }));
+    setDraft((d) => (subclass && subclass.entry_level > level ? { ...d, level, subclass_id: null, ...resetSubclassSpells } : { ...d, level }));
+  const pickSubclass = (id: string) => setDraft((d) => (d.subclass_id === id ? d : { ...d, subclass_id: id, ...resetSubclassSpells }));
   const pickBackground = (b: DndBackground) =>
     setDraft((d) => (d.background_id === b.id ? d : { ...d, background_id: b.id, background_bonuses: {}, class_skills: d.class_skills.filter((s) => !b.skill_proficiencies.includes(s)) }));
   const pickSpecies = (s: DndSpecies) => setDraft((d) => ({ ...d, species_id: s.id, size: s.sizes.includes(d.size) ? d.size : (s.sizes[0] ?? d.size) }));
@@ -164,8 +167,9 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
   const ctx = { cls, subclass, species, background, equipment: compendium.equipment };
   const sheet = deriveCharacter(character, ctx);
   const granted = grantedFeatures(ctx, draft.level, draft.feature_choices);
-  const limits = spellLimits(cls, draft.level);
-  const classSpells = classSpellList(compendium.spells, draft.class_id);
+  const limits = spellLimits(withSubclassMagic(cls, subclass), draft.level);
+  const spellClassId = spellListClassId(cls, subclass);
+  const classSpells = classSpellList(compendium.spells, spellClassId);
   const equipmentNames = new Map(compendium.equipment.map((e) => [e.id, e.name]));
   const spellNames = new Map(compendium.spells.map((s) => [s.id, s.name]));
   const playerName = (id: string | null) => (id ? (players.find((p) => p.user_id === id)?.pseudo ?? (id === currentUserId ? "Vous" : "Joueur inconnu")) : "Aucun joueur");
@@ -239,7 +243,7 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
                     <button
                       key={s.id}
                       type="button"
-                      onClick={() => update("subclass_id", s.id)}
+                      onClick={() => pickSubclass(s.id)}
                       aria-pressed={active}
                       className={`text-left rounded-xl border px-3 py-2.5 transition-all ${active ? "border-[#E3CCCD]/60 bg-[#E3CCCD]/12" : "border-white/10 hover:border-white/25 hover:bg-white/5"}`}
                     >
@@ -491,7 +495,7 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
             <Field label="Sorts" hint={sheet.spellcasting ? `DD des sorts ${sheet.spellcasting.saveDc} · attaque ${formatBonus(sheet.spellcasting.attackBonus)}` : undefined}>
               <CharacterSpellPicker
                 campaignId={campaignId}
-                classId={draft.class_id}
+                classId={spellClassId}
                 spells={classSpells}
                 limits={limits}
                 cantripIds={draft.cantrip_ids}

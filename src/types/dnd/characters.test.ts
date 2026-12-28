@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DndBackground } from "@/types/dnd/backgrounds";
 import type { DndClass, DndSubclass } from "@/types/dnd/classes";
-import { createDefaultProgression } from "@/types/dnd/classes";
+import { createDefaultProgression, spellListClassId, withSubclassMagic } from "@/types/dnd/classes";
 import type { DndEquipment } from "@/types/dnd/equipment";
 import type { DndFeature } from "@/types/dnd/features";
 import type { DndSpecies } from "@/types/dnd/species";
@@ -127,6 +127,7 @@ const evocateur: DndSubclass = {
   description: null,
   entry_level: 3,
   source_book: null,
+  spellcasting: null,
   features: [feature("Savant de l'évocation", 3), feature("Sorts puissants", 6)],
   campaign_id: null,
   is_custom: false,
@@ -720,5 +721,50 @@ describe("modification directe de la fiche", () => {
     expect(statBonusTargets({ kind: "ability", ability: "FOR" }).map((t) => t.value)).toEqual(["FOR", "min:FOR", "save:FOR", "save:all"]);
     expect(statBonusTargets({ kind: "skill", skill: "discretion" }).map((t) => t.value)).toEqual(["skill:discretion", "skill:all"]);
     expect(statBonusTargets({ kind: "ac" })).toEqual([{ value: "ac", label: "Classe d'armure" }]);
+  });
+});
+
+describe("magie apportée par la sous-classe", () => {
+  const guerrier: DndClass = {
+    ...magicien,
+    id: "cls-guerrier",
+    name: "Guerrier",
+    is_spellcaster: false,
+    spellcasting_ability: null,
+    progression: createDefaultProgression(),
+  };
+  const chevalier: DndSubclass = {
+    ...evocateur,
+    id: "sub-chevalier",
+    class_id: guerrier.id,
+    spellcasting: {
+      ability: "INT",
+      slots_recovery: "repos_long",
+      spell_list_class_id: magicien.id,
+      progression: createDefaultProgression().map(({ level }) => ({
+        level,
+        cantrips: level >= 3 ? 2 : null,
+        prepared: level >= 3 ? 3 : null,
+        slots: level >= 3 ? [2, 0, 0, 0, 0, 0, 0, 0, 0] : Array(9).fill(0),
+      })),
+    },
+  };
+  const pj = (level: number) => character({ class_id: guerrier.id, level });
+  const warriorCtx = { ...ctx, cls: guerrier, subclass: chevalier };
+
+  it("donne DD, attaque et emplacements à une classe sans magie", () => {
+    expect(deriveCharacter(pj(3), warriorCtx).spellcasting).toMatchObject({ ability: "INT", cantrips: 2, prepared: 3, maxSpellLevel: 1 });
+    expect(deriveCharacter(pj(3), { ...warriorCtx, subclass: null }).spellcasting).toBeNull();
+    expect(withSubclassMagic(guerrier, chevalier)?.progression[2]).toMatchObject({ proficiency_bonus: 2, prepared: 3 });
+  });
+
+  it("ne remplace jamais la magie d'une classe qui en a", () => {
+    expect(withSubclassMagic(magicien, chevalier)).toBe(magicien);
+    expect(spellListClassId(magicien, chevalier)).toBe(magicien.id);
+  });
+
+  it("utilise la liste de sorts désignée par la sous-classe", () => {
+    expect(spellListClassId(guerrier, chevalier)).toBe(magicien.id);
+    expect(spellListClassId(guerrier, null)).toBe(guerrier.id);
   });
 });

@@ -89,7 +89,7 @@ export function useDndSubclasses(classId: string | null, campaignId?: string) {
     queryFn: async (): Promise<DndSubclass[]> => {
       const { data, error } = await supabase
         .from("dnd_subclasses")
-        .select("id,class_id,name,description,entry_level,source_book,features,campaign_id,is_custom,updated_at")
+        .select("*")
         .eq("class_id", classId as string)
         .or(campaignScope(campaignId))
         .order("name");
