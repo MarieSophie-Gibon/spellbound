@@ -22,5 +22,33 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Notifications",
+      "short_name": "Notifications",
+      "description": "Notifications de la campagne en cours",
+      "url": "/campaign?notifications=open",
+      "icons": [
+        {
+          "src": "/shortcut-bell.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Administration",
+      "short_name": "Admin",
+      "description": "Panneau d'administration",
+      "url": "/admin",
+      "icons": [
+        {
+          "src": "/shortcut-admin.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

@@ -6,6 +6,7 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import { useContactAdminStore } from "@/stores/useContactAdminStore";
 import { useMyRoleRequest, useSendRoleRequest } from "@/hooks/core/admin/useRoleRequests";
 import { useUnreadAdminMessagesCount } from "@/hooks/core/admin/useAdminMessages";
+import { PushNotificationsMenuItem } from "@/components/layout/PushNotificationsMenuItem";
 
 const itemClass = "cursor-pointer hover:bg-white/10 hover:text-white text-xs focus:bg-white/10 flex items-center gap-2";
 
@@ -13,8 +14,18 @@ const itemClass = "cursor-pointer hover:bg-white/10 hover:text-white text-xs foc
  * Bloc « rôle » du menu profil : le rôle s'il y en a un (et l'accès à l'administration
  * pour le super admin), sinon le bouton pour demander à participer à l'aventure Spellbound.
  * Tout utilisateur autre que le super admin peut aussi lui écrire.
+ * En tête : activation des notifications push sur l'appareil.
  */
 export function ProfileRoleMenuItems() {
+  return (
+    <>
+      <PushNotificationsMenuItem />
+      <RoleItems />
+    </>
+  );
+}
+
+function RoleItems() {
   const role = useAuthStore((s) => s.role);
   const openContactAdmin = useContactAdminStore((s) => s.open);
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { appBadgeKey } from "@/hooks/shared/useAppBadge";
 
 export type CampaignNotificationType = "compendium" | "album" | "new_player" | "monstre" | "pnj";
 
@@ -57,6 +58,7 @@ export function useCampaignNotifications(campaignId: string | undefined) {
     },
     onMutate: (id) => removeLocally((n) => n.id === id),
     onError: (_err, _id, ctx) => queryClient.setQueryData(key, ctx?.previous),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: appBadgeKey }),
   });
 
   const clearNotifications = useMutation({
@@ -66,6 +68,7 @@ export function useCampaignNotifications(campaignId: string | undefined) {
     },
     onMutate: () => removeLocally(() => true),
     onError: (_err, _v, ctx) => queryClient.setQueryData(key, ctx?.previous),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: appBadgeKey }),
   });
 
   return {
@@ -102,6 +105,7 @@ export function useCampaignNotificationsRealtime(
         return [notification, ...rest].slice(0, NOTIFICATIONS_LIMIT);
       });
       onReceiveRef.current?.(notification);
+      void queryClient.invalidateQueries({ queryKey: appBadgeKey });
     };
 
     const channel = supabase
