@@ -22,20 +22,20 @@ const ACTIVATION_STYLES = {
   },
 } as const;
 
-function BlockList<T extends DndFeatureEffect>({
+function BlockList({
   heading,
   blocks,
   tone,
   resourceName,
-  renderExtra,
+  renderUpgrades,
 }: {
   heading: string;
-  blocks: T[];
+  blocks: DndFeatureEffect[];
   tone: "option" | "effect";
   /** Nom de la ressource de la classe, pour afficher les coûts. */
   resourceName?: string | null;
-  /** Contenu supplémentaire sous un bloc (ex. évolutions d'une option). */
-  renderExtra?: (block: T) => ReactNode;
+  /** Affiche les évolutions d'un bloc aux niveaux supérieurs. */
+  renderUpgrades: (upgrades: DndFeatureUpgrade[]) => ReactNode;
 }) {
   if (blocks.length === 0) return null;
   const accent = tone === "effect" ? "text-[#e9c46a]" : "text-[#E3CCCD]";
@@ -55,7 +55,7 @@ function BlockList<T extends DndFeatureEffect>({
               )}
             </p>
             {block.description && <p className="text-[12px] text-white/65 leading-relaxed whitespace-pre-wrap">{block.description}</p>}
-            {renderExtra?.(block)}
+            {renderUpgrades(block.upgrades)}
           </div>
         </div>
       ))}
@@ -148,6 +148,9 @@ interface DndFeatureCardProps {
 export function DndFeatureCard({ feature, num, spellsById, spellsLoaded, resourceName, usesColumns, noun = "aptitude", characterLevel }: DndFeatureCardProps) {
   const style = ACTIVATION_STYLES[feature.activation];
   const usage = formatFeatureUsageDetail(feature, { resourceName, usesColumns });
+  const renderUpgrades = (upgrades: DndFeatureUpgrade[]) => (
+    <UpgradeBlocks upgrades={upgrades} characterLevel={characterLevel} spellsById={spellsById} spellsLoaded={spellsLoaded} />
+  );
 
   return (
     <div className="rounded-lg border border-white/8 bg-black/10 px-3 py-2 space-y-1.5">
@@ -171,18 +174,10 @@ export function DndFeatureCard({ feature, num, spellsById, spellsLoaded, resourc
       {feature.description && (
         <p className={`border-l-2 ${style.border} pl-2 text-[12px] text-white/70 leading-relaxed whitespace-pre-wrap`}>{feature.description}</p>
       )}
-      <BlockList heading="Effets" blocks={feature.effects} tone="effect" resourceName={resourceName} />
-      <BlockList
-        heading="Options au choix"
-        blocks={feature.options}
-        tone="option"
-        resourceName={resourceName}
-        renderExtra={(option) => (
-          <UpgradeBlocks upgrades={option.upgrades} characterLevel={characterLevel} spellsById={spellsById} spellsLoaded={spellsLoaded} />
-        )}
-      />
+      <BlockList heading="Effets" blocks={feature.effects} tone="effect" resourceName={resourceName} renderUpgrades={renderUpgrades} />
+      <BlockList heading="Options au choix" blocks={feature.options} tone="option" resourceName={resourceName} renderUpgrades={renderUpgrades} />
       <LinkedSpells ids={feature.spell_ids} spellsById={spellsById} spellsLoaded={spellsLoaded} />
-      <UpgradeBlocks upgrades={feature.upgrades} characterLevel={characterLevel} spellsById={spellsById} spellsLoaded={spellsLoaded} />
+      {renderUpgrades(feature.upgrades)}
     </div>
   );
 }
@@ -229,7 +224,7 @@ export function DndFeatureCardList({
   );
 }
 
-function RecapBlocks<T extends DndFeatureEffect>({ blocks, resourceName, renderExtra }: { blocks: T[]; resourceName?: string | null; renderExtra?: (block: T) => ReactNode }) {
+function RecapBlocks({ blocks, resourceName, spellNames }: { blocks: DndFeatureEffect[]; resourceName?: string | null; spellNames: Map<string, string> }) {
   return (
     <ol className="mt-1 ml-4 space-y-1 list-decimal list-outside text-[12px] marker:text-white/35">
       {blocks.map((block, j) => (
@@ -237,7 +232,7 @@ function RecapBlocks<T extends DndFeatureEffect>({ blocks, resourceName, renderE
           <span className="text-[#E3CCCD]/90">{block.title}</span>
           {block.resource_cost !== null && <span className="text-white/45"> ({formatResourceCost(block.resource_cost, resourceName)})</span>}
           {block.description && <span className="text-white/65 font-light"> : {block.description}</span>}
-          {renderExtra?.(block)}
+          <RecapUpgrades upgrades={block.upgrades} spellNames={spellNames} />
         </li>
       ))}
     </ol>
@@ -309,17 +304,13 @@ export function DndFeatureRecapList({
           {feature.effects.length > 0 && (
             <>
               <p className="mt-1 text-[10px] uppercase tracking-widest text-[#e9c46a]/70">Effets</p>
-              <RecapBlocks blocks={feature.effects} resourceName={resourceName} />
+              <RecapBlocks blocks={feature.effects} resourceName={resourceName} spellNames={spellNames} />
             </>
           )}
           {feature.options.length > 0 && (
             <>
               <p className="mt-1 text-[10px] uppercase tracking-widest text-[#E3CCCD]/60">Options</p>
-              <RecapBlocks
-                blocks={feature.options}
-                resourceName={resourceName}
-                renderExtra={(option) => <RecapUpgrades upgrades={option.upgrades} spellNames={spellNames} />}
-              />
+              <RecapBlocks blocks={feature.options} resourceName={resourceName} spellNames={spellNames} />
             </>
           )}
           <RecapUpgrades upgrades={feature.upgrades} spellNames={spellNames} />

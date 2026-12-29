@@ -164,8 +164,6 @@ export function DndClassWizard({ onClose, onSuccess, campaignId, initialData, sp
           resourceName={resourceName}
           usesColumns={draftUsesColumns(draft)}
           resourceHint="Pour qu'une aptitude coûte des points, définissez une ressource de classe à l'étape « Évolution »."
-          showEffects
-          showUpgrades
         />
       )}
 
