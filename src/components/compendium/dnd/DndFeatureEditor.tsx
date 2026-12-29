@@ -27,10 +27,6 @@ interface DndFeatureEditorProps {
   spellOptions: DndSpellOption[];
   /** Nom de la ressource de la classe (ex. « Points de sorcellerie ») : active le coût en points. */
   resourceName?: string | null;
-  /** Affiche la liste « Effets » (aptitudes de classe). */
-  showEffects?: boolean;
-  /** Affiche la liste « Niveaux supérieurs » (aptitudes de classe). */
-  showUpgrades?: boolean;
   /** Sans ressource : explique comment en définir une, à la place du coût en points. */
   resourceHint?: string;
   /** Colonnes du tableau d'évolution qui peuvent donner les utilisations (ex. Rages). */
@@ -90,7 +86,7 @@ export function TextBlockList<T extends DndTextBlockDraft>({
   onChange: (blocks: T[]) => void;
   /** Bloc vide ajouté par le bouton. */
   createBlock: () => T;
-  /** Contenu supplémentaire sous la description d'un bloc (ex. évolutions d'une option). */
+  /** Contenu supplémentaire sous la description d'un bloc (ex. coût et évolutions). */
   renderExtra?: (block: T, index: number, update: (patch: Partial<T>) => void) => ReactNode;
   heading: string;
   addLabel: string;
@@ -165,7 +161,7 @@ function BlockCost({ value, onChange, resourceName, label }: { value: string; on
   );
 }
 
-/** Évolutions d'une aptitude, ou d'une de ses options, aux niveaux supérieurs : niveau, titre facultatif, description et sorts. */
+/** Évolutions d'une aptitude, ou d'un de ses effets ou options, aux niveaux supérieurs : niveau, titre facultatif, description et sorts. */
 function UpgradeList({
   upgrades,
   onChange,
@@ -256,8 +252,6 @@ export function DndFeatureEditor({
   spellOptions,
   resourceName,
   usesColumns = [],
-  showEffects,
-  showUpgrades,
   resourceHint,
   intro,
 }: DndFeatureEditorProps) {
@@ -449,27 +443,34 @@ export function DndFeatureEditor({
                 className="w-full h-24 bg-white/5 border border-white/20 focus:border-white/35 rounded-xl p-3 text-white text-sm outline-none transition-colors resize-y leading-relaxed placeholder:text-white/35"
               />
 
-              {showEffects && (
-                <TextBlockList
-                  blocks={feature.effects}
-                  createBlock={createEmptyEffect}
-                  renderExtra={(effect, j, updateEffect) => (
+              <TextBlockList
+                blocks={feature.effects}
+                createBlock={createEmptyEffect}
+                onChange={(effects) => update(feature.key, { effects })}
+                renderExtra={(effect, j, updateEffect) => (
+                  <>
                     <BlockCost
                       value={effect.resourceCost}
                       onChange={(resourceCost) => updateEffect({ resourceCost })}
                       resourceName={resourceName}
                       label={`Coût de l'effet ${j + 1} ${ctx}`}
                     />
-                  )}
-                  onChange={(effects) => update(feature.key, { effects })}
-                  heading="Effets"
-                  itemNoun="l'effet"
-                  addLabel="Ajouter un effet"
-                  titlePlaceholder="Titre de l'effet (ex: Dégâts de rage)"
-                  descriptionPlaceholder="Ce que produit cet effet..."
-                  ariaContext={ctx}
-                />
-              )}
+                    <UpgradeList
+                      upgrades={effect.upgrades}
+                      onChange={(upgrades) => updateEffect({ upgrades })}
+                      spellOptions={spellOptions}
+                      ariaContext={`de l'effet ${j + 1} ${ctx}`}
+                      addLabel="Ajouter un niveau supérieur à l'effet"
+                    />
+                  </>
+                )}
+                heading="Effets"
+                itemNoun="l'effet"
+                addLabel="Ajouter un effet"
+                titlePlaceholder="Titre de l'effet (ex: Résistance aux dégâts)"
+                descriptionPlaceholder="Ce que produit cet effet..."
+                ariaContext={ctx}
+              />
 
               <TextBlockList
                 blocks={feature.options}
@@ -483,15 +484,13 @@ export function DndFeatureEditor({
                       resourceName={resourceName}
                       label={`Coût de l'option ${j + 1} ${ctx}`}
                     />
-                    {showUpgrades && (
-                      <UpgradeList
-                        upgrades={option.upgrades}
-                        onChange={(upgrades) => updateOption({ upgrades })}
-                        spellOptions={spellOptions}
-                        ariaContext={`de l'option ${j + 1} ${ctx}`}
-                        addLabel="Ajouter un niveau supérieur à l'option"
-                      />
-                    )}
+                    <UpgradeList
+                      upgrades={option.upgrades}
+                      onChange={(upgrades) => updateOption({ upgrades })}
+                      spellOptions={spellOptions}
+                      ariaContext={`de l'option ${j + 1} ${ctx}`}
+                      addLabel="Ajouter un niveau supérieur à l'option"
+                    />
                   </>
                 )}
                 heading="Options"
@@ -502,14 +501,12 @@ export function DndFeatureEditor({
                 ariaContext={ctx}
               />
 
-              {showUpgrades && (
-                <UpgradeList
-                  upgrades={feature.upgrades}
-                  onChange={(upgrades) => update(feature.key, { upgrades })}
-                  spellOptions={spellOptions}
-                  ariaContext={ctx}
-                />
-              )}
+              <UpgradeList
+                upgrades={feature.upgrades}
+                onChange={(upgrades) => update(feature.key, { upgrades })}
+                spellOptions={spellOptions}
+                ariaContext={ctx}
+              />
             </div>
           </div>
         );

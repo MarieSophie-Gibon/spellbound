@@ -136,8 +136,6 @@ export function DndSubclassWizard({ parentClass, classes, onClose, initialData, 
           resourceName={parentClass.resource_name}
           usesColumns={classUsesColumns(parentClass)}
           resourceHint={`La classe ${parentClass.name} n'a pas de ressource : ajoutez-en une à l'étape « Évolution » de la classe pour qu'une aptitude coûte des points.`}
-          showEffects
-          showUpgrades
           intro={
             parentClass.resource_name && (
               <p className="rounded-xl border border-[#E3CCCD]/20 bg-[#29206A]/25 px-4 py-2.5 text-[12px] text-white/70">

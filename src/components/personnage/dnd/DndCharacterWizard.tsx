@@ -305,7 +305,7 @@ export function DndCharacterWizard({ campaignId, isMJ, currentUserId, players, c
                         ))}
                       </div>
                     )}
-                    <SummaryFeatures title="Traits spéciaux" features={s.traits} spells={compendium.spells} noun="trait" />
+                    <SummaryFeatures title="Traits spéciaux" features={s.traits} spells={compendium.spells} noun="trait" characterLevel={draft.level} />
                   </>
                 )}
               </ChoiceWithSummary>

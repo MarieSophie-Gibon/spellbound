@@ -14,6 +14,7 @@ import {
   type DndFeatureDraft,
   type DndFeatureUpgradeDraft,
 } from "@/types/dnd/features";
+import type { DndSpecies } from "@/types/dnd/species";
 
 const draft = (patch: Partial<DndFeatureDraft>): DndFeatureDraft => ({ ...createEmptyFeature(), title: "Inspiration", ...patch });
 const upgrade = (patch: Partial<DndFeatureUpgradeDraft>): DndFeatureUpgradeDraft => ({ ...createEmptyUpgrade(), ...patch });
@@ -98,6 +99,38 @@ describe("niveaux supérieurs d'une option", () => {
     const at = (choice: string) => featuresUpgradedAt({ cls, subclass: null, species: null }, 11, { "classe:3:proie": choice });
     expect(at("Colosses")).toHaveLength(1);
     expect(at("Horde")).toEqual([]);
+  });
+});
+
+describe("niveaux supérieurs d'un effet", () => {
+  const withEffect = (level: string, title = "Résistance") =>
+    draft({ level: "3", effects: [{ ...createEmptyEffect(), title, upgrades: [upgrade({ level, title: "Immunité", spell_ids: ["s1"] })] }] });
+
+  it("fait l'aller-retour et lit un ancien effet sans évolution", () => {
+    const [saved] = cleanFeatures([withEffect("11")]);
+    expect(saved.effects).toEqual([
+      { title: "Résistance", description: "", resource_cost: null, upgrades: [{ level: 11, title: "Immunité", description: "", spell_ids: ["s1"] }] },
+    ]);
+    expect(parseFeatures([saved])).toEqual([saved]);
+    expect(cleanFeatures([featureToDraft(saved)])).toEqual([saved]);
+    expect(parseFeatures([{ title: "A", effects: [{ title: "X" }] }])[0].effects).toEqual([{ title: "X", description: "", resource_cost: null, upgrades: [] }]);
+  });
+
+  it("valide le niveau et le titre de l'effet", () => {
+    expect(validateFeatures([withEffect("11")], "trait spécial")).toBeNull();
+    expect(validateFeatures([withEffect("3")], "trait spécial")).toBe(
+      "« Inspiration », effet « Résistance » : chaque niveau supérieur doit être un entier entre 4 et 20.",
+    );
+    expect(validateFeatures([withEffect("11", "")], "trait spécial")).toBe("« Inspiration » : chaque effet doit avoir un titre.");
+  });
+
+  it("améliore le trait d'espèce ou l'aptitude de classe au niveau concerné", () => {
+    const features = parseFeatures([{ title: "Héritage", level: 1, effects: [{ title: "Résistance", upgrades: [{ level: 5, title: "Immunité" }] }] }]);
+    expect(featuresByLevel(features).get(5)).toEqual(["Héritage (amélioration)"]);
+    const species = { name: "Tieffelin", traits: features } as DndSpecies;
+    const at = (level: number) => featuresUpgradedAt({ cls: null, subclass: null, species }, level);
+    expect(at(5).map((g) => [g.source, g.feature.title])).toEqual([["espece", "Héritage"]]);
+    expect(at(6)).toEqual([]);
   });
 });
 
