@@ -154,7 +154,7 @@ const sage: DndBackground = {
   name: "Sage",
   description: null,
   ability_scores: ["CON", "INT", "SAG"],
-  feat: { id: "feat-initie", name: "Initié à la magie" },
+  feat: { id: "feat-initie", name: "Initié à la magie", benefits: [] },
   skill_proficiencies: ["arcanes", "histoire"],
   tool_proficiency: "Matériel de calligraphie",
   equipment: "Bâton, livre, parchemins",

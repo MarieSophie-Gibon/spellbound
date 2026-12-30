@@ -1,4 +1,5 @@
 import type { DndAbility } from "@/types/dnd/compendium";
+import type { DndFeatBenefit } from "@/types/dnd/feats";
 import { DND_ABILITY_LABELS } from "@/types/dnd/spells";
 
 export type DndSkill =
@@ -57,12 +58,17 @@ export interface DndBackgroundFeatRef {
   name: string;
 }
 
+/** Don accordé par un historique, avec ses bénéfices pour l'affichage. */
+export interface DndBackgroundFeat extends DndBackgroundFeatRef {
+  benefits: DndFeatBenefit[];
+}
+
 export interface DndBackground {
   id: string;
   name: string;
   description: string | null;
   ability_scores: DndAbility[];
-  feat: DndBackgroundFeatRef | null;
+  feat: DndBackgroundFeat | null;
   skill_proficiencies: DndSkill[];
   tool_proficiency: string | null;
   equipment: string | null;

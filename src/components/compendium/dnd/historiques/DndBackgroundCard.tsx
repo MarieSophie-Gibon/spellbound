@@ -1,4 +1,5 @@
 import { ChevronDown, Pencil, Trash2 } from "lucide-react";
+import { DndFeatBenefits } from "@/components/compendium/dnd/dons/DndFeatBenefits";
 import type { DndBackground } from "@/types/dnd/backgrounds";
 import { BACKGROUND_ABILITY_RULE, formatBackgroundEquipment, skillLabel } from "@/types/dnd/backgrounds";
 import { DND_ABILITY_LABELS } from "@/types/dnd/spells";
@@ -63,6 +64,11 @@ export function DndBackgroundCard({ background, isOpen, onToggle, readOnly, onEd
             </div>
             {summary && <p className="text-[11px] text-white/40 mt-0.5 truncate">{summary}</p>}
           </div>
+          {background.source_book && (
+            <span title={`Source : ${background.source_book}`} className="max-w-[40%] shrink-0 truncate text-[11px] text-white/45">
+              {background.source_book}
+            </span>
+          )}
         </button>
 
         {canEdit && (
@@ -104,16 +110,27 @@ export function DndBackgroundCard({ background, isOpen, onToggle, readOnly, onEd
               <Stat label="Don d'origine" value={feat} />
               <Stat label="Maîtrise de compétences" value={skills} />
               <Stat label="Maîtrise d'outils" value={background.tool_proficiency} />
-              <Stat label="Source" value={background.source_book} />
             </div>
 
-            <div className="border border-dashed border-[#E3CCCD]/20 rounded-lg px-3 py-2.5 space-y-2.5 text-[12px] text-white/85">
-              <div>
-                <p className="text-[9px] uppercase tracking-widest text-[#E3CCCD]/65">Équipement</p>
-                <p className="font-light leading-relaxed whitespace-pre-wrap">{formatBackgroundEquipment(background.equipment)}</p>
+            {/* Sans nom, le don est introuvable : ses bénéfices sont inconnus, pas « non renseignés ». */}
+            {background.feat?.name && (
+              <div className="border border-dashed border-[#E3CCCD]/20 rounded-lg px-3 py-2.5 text-[12px] text-white/85">
+                <p className="text-[9px] uppercase tracking-widest text-[#E3CCCD]/65 mb-1.5">Bénéfices du don : {background.feat.name}</p>
+                <DndFeatBenefits benefits={background.feat.benefits} />
               </div>
-              {background.description && <p className="font-light leading-relaxed whitespace-pre-wrap text-white/75">{background.description}</p>}
+            )}
+
+            <div className="border border-dashed border-[#E3CCCD]/20 rounded-lg px-3 py-2.5 text-[12px] text-white/85">
+              <p className="text-[9px] uppercase tracking-widest text-[#E3CCCD]/65 mb-1.5">Équipement</p>
+              <p className="font-light leading-relaxed whitespace-pre-wrap">{formatBackgroundEquipment(background.equipment)}</p>
             </div>
+
+            {background.description && (
+              <div className="border border-dashed border-[#E3CCCD]/20 rounded-lg px-3 py-2.5 text-[12px] text-white/85">
+                <p className="text-[9px] uppercase tracking-widest text-[#E3CCCD]/65 mb-1.5">Description</p>
+                <p className="font-light leading-relaxed whitespace-pre-wrap">{background.description}</p>
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { ChevronDown, Pencil, Repeat, Trash2 } from "lucide-react";
+import { DndFeatBenefits } from "@/components/compendium/dnd/dons/DndFeatBenefits";
 import type { DndFeat } from "@/types/dnd/feats";
 import { featCategoryInfo } from "@/types/dnd/feats";
 
@@ -43,8 +44,13 @@ export function DndFeatCard({ feat, isOpen, onToggle, readOnly, onEdit, onDelete
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-white/40 mt-0.5 truncate">{prerequisites ? `Prérequis : ${prerequisites}` : "Aucun prérequis"}</p>
+            {prerequisites && <p className="text-[11px] text-white/40 mt-0.5 truncate">Prérequis : {prerequisites}</p>}
           </div>
+          {feat.source_book && (
+            <span title={`Source : ${feat.source_book}`} className="max-w-[40%] shrink-0 truncate text-[11px] text-white/45">
+              {feat.source_book}
+            </span>
+          )}
         </button>
 
         {canEdit && (
@@ -77,26 +83,14 @@ export function DndFeatCard({ feat, isOpen, onToggle, readOnly, onEdit, onDelete
         <div className="overflow-hidden">
           <div className="px-3 pb-3 pt-1 space-y-3">
             <div className="h-px bg-white/10" />
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2.5">
               <Stat label="Catégorie" value={category.label} />
-              <Stat label="Prérequis" value={prerequisites ?? "Aucun"} />
+              {prerequisites && <Stat label="Prérequis" value={prerequisites} />}
               <Stat label="Répétable" value={feat.repeatable ? "Oui" : "Non"} />
-              <Stat label="Source" value={feat.source_book} />
             </div>
             <div className="border border-dashed border-[#E3CCCD]/20 rounded-lg px-3 py-2.5 text-[12px] text-white/85">
               <p className="text-[9px] uppercase tracking-widest text-[#E3CCCD]/65 mb-1.5">Bénéfices</p>
-              {feat.benefits.length > 0 ? (
-                <ul className="space-y-2">
-                  {feat.benefits.map((benefit, i) => (
-                    <li key={i} className="leading-relaxed">
-                      {benefit.title && <span className="font-medium text-[#E3CCCD]">{benefit.title}. </span>}
-                      <span className="font-light whitespace-pre-wrap">{benefit.description}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-white/25 italic">Non renseignés.</p>
-              )}
+              <DndFeatBenefits benefits={feat.benefits} />
             </div>
           </div>
         </div>

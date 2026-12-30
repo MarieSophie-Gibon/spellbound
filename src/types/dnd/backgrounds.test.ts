@@ -34,8 +34,8 @@ function background(overrides: Partial<DndBackground>): DndBackground {
 }
 
 const backgrounds = [
-  background({ name: "Soldat", ability_scores: ["FOR", "DEX", "CON"], feat: { id: "f1", name: "Sauvagerie martiale" }, source_book: "PHB 2024" }),
-  background({ name: "Acolyte", ability_scores: ["INT", "SAG", "CHA"], skill_proficiencies: ["intuition", "religion"], feat: { id: "f2", name: "Initié à la magie" } }),
+  background({ name: "Soldat", ability_scores: ["FOR", "DEX", "CON"], feat: { id: "f1", name: "Sauvagerie martiale", benefits: [] }, source_book: "PHB 2024" }),
+  background({ name: "Acolyte", ability_scores: ["INT", "SAG", "CHA"], skill_proficiencies: ["intuition", "religion"], feat: { id: "f2", name: "Initié à la magie", benefits: [] } }),
   background({ name: "Érudit", ability_scores: ["CON", "INT", "SAG"], skill_proficiencies: ["arcanes", "histoire"], source_book: "Forgotten Realms" }),
 ];
 
@@ -102,7 +102,7 @@ describe("brouillon", () => {
   });
 
   it("convertit un historique en brouillon", () => {
-    const draft = backgroundToDraft(background({ id: "b1", name: "Soldat", ability_scores: ["CON", "FOR", "DEX"], feat: { id: "f1", name: "Sauvagerie" } }));
+    const draft = backgroundToDraft(background({ id: "b1", name: "Soldat", ability_scores: ["CON", "FOR", "DEX"], feat: { id: "f1", name: "Sauvagerie", benefits: [] } }));
     expect(draft).toMatchObject({ id: "b1", name: "Soldat", ability_scores: ["FOR", "DEX", "CON"], feat_id: "f1", equipment: "", tool_proficiency: "" });
   });
 });
