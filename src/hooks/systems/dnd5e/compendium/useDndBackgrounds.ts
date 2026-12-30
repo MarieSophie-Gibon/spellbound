@@ -3,6 +3,7 @@ import { supabase } from "@/lib/supabase";
 import { assertDeleted } from "@/lib/deleteGuard";
 import type { DndAbility } from "@/types/dnd/compendium";
 import type { DndBackground, DndBackgroundDraft, DndSkill } from "@/types/dnd/backgrounds";
+import { parseFeatBenefits } from "@/types/dnd/feats";
 import { DND_ABILITIES, DND_SKILLS, sortAbilities, sortSkills, validateBackgroundDraft } from "@/types/dnd/backgrounds";
 
 interface DbBackgroundRow {
@@ -18,10 +19,10 @@ interface DbBackgroundRow {
   campaign_id: string | null;
   is_custom: boolean | null;
   updated_at: string;
-  feat: { id: string; name: string | null } | null;
+  feat: { id: string; name: string | null; benefits: unknown } | null;
 }
 
-const BACKGROUND_SELECT = "*, feat:dnd_feats(id,name)";
+const BACKGROUND_SELECT = "*, feat:dnd_feats(id,name,benefits)";
 
 export const dndBackgroundsKey = (campaignId?: string) => ["dndBackgrounds", campaignId ?? "global"] as const;
 
@@ -35,7 +36,11 @@ function toBackground(row: DbBackgroundRow): DndBackground {
     description: row.description,
     ability_scores: sortAbilities((row.ability_scores ?? []).filter(isAbility)),
     // Don supprimé ou non lisible : on garde au moins l'id pour ne pas perdre le lien à l'édition.
-    feat: row.feat ? { id: row.feat.id, name: row.feat.name ?? "" } : row.feat_id ? { id: row.feat_id, name: "" } : null,
+    feat: row.feat
+      ? { id: row.feat.id, name: row.feat.name ?? "", benefits: parseFeatBenefits(row.feat.benefits) }
+      : row.feat_id
+        ? { id: row.feat_id, name: "", benefits: [] }
+        : null,
     skill_proficiencies: sortSkills((row.skill_proficiencies ?? []).filter(isSkill)),
     tool_proficiency: row.tool_proficiency,
     equipment: row.equipment,
