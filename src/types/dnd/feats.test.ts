@@ -9,6 +9,7 @@ import {
   featCategoryInfo,
   featToDraft,
   filterFeats,
+  groupFeatsByCategory,
   listFeatSources,
   validateFeatDraft,
   type DndFeat,
@@ -67,6 +68,22 @@ describe("filterFeats", () => {
 
   it("filtre par source", () => {
     expect(names(filterFeats(feats, { ...createEmptyFeatFilters(), sources: ["Forgotten Realms"] }))).toEqual(["Alerte"]);
+  });
+});
+
+describe("groupFeatsByCategory", () => {
+  it("regroupe par type dans l'ordre d'affichage, dons triés par nom, sans les types vides", () => {
+    const groups = groupFeatsByCategory(feats.filter((f) => f.category !== "style_combat"));
+    expect(groups.map((g) => [g.label, names(g.feats)])).toEqual([
+      ["Dons d'origine", ["Alerte", "Vigilant"]],
+      ["Dons généraux", ["Amélioration de caractéristique"]],
+      ["Faveurs épiques", ["Don de la nuit"]],
+    ]);
+  });
+
+  it("garde en dernier les dons d'une catégorie inconnue", () => {
+    const unknown = feat({ name: "Étrange", category: "inconnue" as DndFeat["category"] });
+    expect(groupFeatsByCategory([unknown, ...feats]).at(-1)).toMatchObject({ label: "inconnue", feats: [unknown] });
   });
 });
 
