@@ -13,7 +13,7 @@ import { useDeleteDndBackground, useDndBackgrounds } from "@/hooks/systems/dnd5e
 import { DndBackgroundList } from "@/components/compendium/dnd/historiques/DndBackgroundList";
 import { DndBackgroundWizard } from "@/components/compendium/dnd/historiques/DndBackgroundWizard";
 import type { DndSpell } from "@/types/dnd/spells";
-import type { DndFeat } from "@/types/dnd/feats";
+import { groupFeatsByCategory, type DndFeat } from "@/types/dnd/feats";
 import type { DndBackground } from "@/types/dnd/backgrounds";
 import { useDeleteDndEquipment, useDndEquipment } from "@/hooks/systems/dnd5e/compendium/useDndEquipment";
 import { DndEquipmentList } from "@/components/compendium/dnd/equipements/DndEquipmentList";
@@ -53,6 +53,8 @@ interface DndCompendiumContentProps {
   /** Classe affichée (choisie dans la barre latérale). */
   selectedClassId?: string | null;
   onSelectClass?: (id: string | null) => void;
+  /** Don choisi dans la barre latérale (nouvel objet à chaque clic). */
+  featSelection?: { id: string } | null;
   /** Monstre affiché (choisi dans la barre latérale du bestiaire). */
   selectedMonsterId?: string | null;
   onSelectMonster?: (id: string | null) => void;
@@ -86,6 +88,7 @@ export function DndCompendiumContent({
   onSelectSpecies,
   selectedClassId,
   onSelectClass,
+  featSelection,
   selectedMonsterId,
   onSelectMonster,
   hideCampaignMonsters,
@@ -109,7 +112,7 @@ export function DndCompendiumContent({
     return <DndSpeciesSection {...rest} createRequested={createSection === "especes"} selectedId={selectedSpeciesId} onSelect={onSelectSpecies} />;
   }
   if (section === "sorts") return <DndSpellsSection {...rest} createRequested={createSection === "sorts"} />;
-  if (section === "dons") return <DndFeatsSection {...rest} createRequested={createSection === "dons"} />;
+  if (section === "dons") return <DndFeatsSection {...rest} createRequested={createSection === "dons"} selection={featSelection} />;
   if (section === "historiques") return <DndBackgroundsSection {...rest} createRequested={createSection === "historiques"} />;
   if (section === "equipements") return <DndEquipmentSection {...rest} createRequested={createSection === "equipements"} />;
 
@@ -568,7 +571,15 @@ function DndSpellsSection({ campaignId, readOnly, isFullscreen, onToggleFullscre
 
 // ── Dons ───────────────────────────────────────────────────────────────
 
-function DndFeatsSection({ campaignId, readOnly, isFullscreen, onToggleFullscreen, createRequested, onCreateClose }: SectionProps) {
+function DndFeatsSection({
+  campaignId,
+  readOnly,
+  isFullscreen,
+  onToggleFullscreen,
+  createRequested,
+  onCreateClose,
+  selection,
+}: SectionProps & { selection?: { id: string } | null }) {
   const featsQuery = useDndFeats(campaignId);
   const deleteFeat = useDeleteDndFeat();
   const [wizard, setWizard] = useState<WizardState<DndFeat>>(null);
@@ -601,6 +612,7 @@ function DndFeatsSection({ campaignId, readOnly, isFullscreen, onToggleFullscree
         onCreate={readOnly ? undefined : () => setWizard("new")}
         onEdit={readOnly ? undefined : (feat) => setWizard(feat)}
         onDelete={readOnly ? undefined : (feat) => setToDelete(feat)}
+        selection={selection}
       />
 
       {openWizard && (
@@ -817,39 +829,55 @@ export function DndSpeciesSidebarList({ campaignId, ...rest }: SidebarListProps)
   return <SidebarItemList items={data} isLoading={isLoading} empty="Aucune espèce." {...rest} />;
 }
 
-/**
- * Barre latérale du bestiaire : une catégorie repliable par type de créature (seuls les types
- * qui ont des monstres). Une catégorie ouverte à la fois ; celle du monstre affiché s'ouvre d'elle-même.
- */
-export function DndMonstersSidebarList({ campaignId, hideCampaignMonsters, selectedId, onSelect }: SidebarListProps & { hideCampaignMonsters?: boolean }) {
-  const { monsters, isLoading, isRevealed, isRevealable } = useCampaignBestiary(campaignId, hideCampaignMonsters);
-  const groups = groupMonstersByType(monsters);
-  const selectedType = groups.find((g) => g.monsters.some((m) => m.id === selectedId))?.type ?? null;
-  // undefined = pas encore de choix de l'utilisateur : on suit le monstre affiché, sinon le premier type.
-  const [openType, setOpenType] = useState<string | null | undefined>(undefined);
-  const [followedSelection, setFollowedSelection] = useState(selectedType);
-  if (selectedType !== followedSelection) {
-    // Nouveau monstre affiché (ex. après une création) : on ouvre sa catégorie.
-    setFollowedSelection(selectedType);
-    if (selectedType) setOpenType(selectedType);
-  }
-  const currentOpen = openType === undefined ? (selectedType ?? groups[0]?.type ?? null) : openType;
+interface SidebarGroup {
+  key: string;
+  label: string;
+  items: { id: string; name: string; trailing?: ReactNode }[];
+}
 
-  if (isLoading || groups.length === 0) return <SidebarItemList items={[]} isLoading={isLoading} empty="Aucune créature." onSelect={onSelect} />;
+/**
+ * Éléments rangés dans des catégories repliables. Une catégorie ouverte à la fois ;
+ * celle de l'élément affiché s'ouvre d'elle-même.
+ */
+function SidebarGroupedList({
+  groups,
+  isLoading,
+  selectedId,
+  onSelect,
+  empty,
+}: {
+  groups: SidebarGroup[];
+  isLoading: boolean;
+  selectedId?: string | null;
+  onSelect: (id: string) => void;
+  empty: string;
+}) {
+  const selectedKey = groups.find((g) => g.items.some((item) => item.id === selectedId))?.key ?? null;
+  // undefined = pas encore de choix de l'utilisateur : on suit l'élément affiché, sinon la première catégorie.
+  const [openKey, setOpenKey] = useState<string | null | undefined>(undefined);
+  const [followedSelection, setFollowedSelection] = useState(selectedKey);
+  if (selectedKey !== followedSelection) {
+    // Nouvel élément affiché (ex. après une création) : on ouvre sa catégorie.
+    setFollowedSelection(selectedKey);
+    if (selectedKey) setOpenKey(selectedKey);
+  }
+  const currentOpen = openKey === undefined ? (selectedKey ?? groups[0]?.key ?? null) : openKey;
+
+  if (isLoading || groups.length === 0) return <SidebarItemList items={[]} isLoading={isLoading} empty={empty} onSelect={onSelect} />;
   return (
     <>
       {groups.map((group) => {
-        const isOpen = currentOpen === group.type;
+        const isOpen = currentOpen === group.key;
         return (
-          <div key={group.type}>
+          <div key={group.key}>
             <SectionHeader
-              label={`${group.label} (${group.monsters.length})`}
+              label={`${group.label} (${group.items.length})`}
               isOpen={isOpen}
-              onToggle={() => setOpenType(isOpen ? null : group.type)}
+              onToggle={() => setOpenKey(isOpen ? null : group.key)}
             />
             <SectionPanel open={isOpen}>
               <div className="mt-1 space-y-0.5 ml-2 border-l border-[#E3CCCD]/20 pl-2 mb-1">
-                <SidebarItemList items={group.monsters.map((m) => ({ id: m.id, name: m.name, trailing: isRevealable(m) ? revealMark(isRevealed(m)) : undefined }))} isLoading={false} empty="" selectedId={selectedId} onSelect={onSelect} />
+                <SidebarItemList items={group.items} isLoading={false} empty="" selectedId={selectedId} onSelect={onSelect} />
               </div>
             </SectionPanel>
           </div>
@@ -857,6 +885,17 @@ export function DndMonstersSidebarList({ campaignId, hideCampaignMonsters, selec
       })}
     </>
   );
+}
+
+/** Barre latérale du bestiaire : une catégorie par type de créature (seuls les types qui ont des monstres). */
+export function DndMonstersSidebarList({ campaignId, hideCampaignMonsters, ...rest }: SidebarListProps & { hideCampaignMonsters?: boolean }) {
+  const { monsters, isLoading, isRevealed, isRevealable } = useCampaignBestiary(campaignId, hideCampaignMonsters);
+  const groups = groupMonstersByType(monsters).map((group) => ({
+    key: group.type,
+    label: group.label,
+    items: group.monsters.map((m) => ({ id: m.id, name: m.name, trailing: isRevealable(m) ? revealMark(isRevealed(m)) : undefined })),
+  }));
+  return <SidebarGroupedList groups={groups} isLoading={isLoading} empty="Aucune créature." {...rest} />;
 }
 
 /** Liste des classes sous « Classes » dans la barre latérale. */
@@ -871,10 +910,11 @@ export function DndSpellsSidebarSummary({ campaignId }: { campaignId?: string })
   return <SidebarCount count={data?.length ?? 0} isLoading={isLoading} singular="sort" plural="sorts" empty="Aucun sort." />;
 }
 
-/** Résumé affiché sous « Dons » dans la barre latérale. */
-export function DndFeatsSidebarSummary({ campaignId }: { campaignId?: string }) {
+/** Dons sous « Dons » dans la barre latérale : une catégorie par type de don (origine, général…). */
+export function DndFeatsSidebarList({ campaignId, ...rest }: SidebarListProps) {
   const { data, isLoading } = useDndFeats(campaignId);
-  return <SidebarCount count={data?.length ?? 0} isLoading={isLoading} singular="don" plural="dons" empty="Aucun don." />;
+  const groups = groupFeatsByCategory(data ?? []).map(({ category, label, feats }) => ({ key: category, label, items: feats }));
+  return <SidebarGroupedList groups={groups} isLoading={isLoading} empty="Aucun don." {...rest} />;
 }
 
 /** Résumé affiché sous « Historiques » dans la barre latérale. */

@@ -134,6 +134,17 @@ function normalizeText(value: string): string {
 
 const CATEGORY_ORDER = new Map(DND_FEAT_CATEGORIES.map((c, i) => [c.value, i]));
 
+function compareFeats(a: DndFeat, b: DndFeat): number {
+  return (CATEGORY_ORDER.get(a.category) ?? 99) - (CATEGORY_ORDER.get(b.category) ?? 99) || a.name.localeCompare(b.name, "fr");
+}
+
+/** Dons regroupés par catégorie (ordre de DND_FEAT_CATEGORIES), triés par nom ; les catégories vides sont omises. */
+export function groupFeatsByCategory(feats: DndFeat[]): { category: DndFeatCategory; label: string; feats: DndFeat[] }[] {
+  const byCategory = new Map<DndFeatCategory, DndFeat[]>();
+  for (const feat of [...feats].sort(compareFeats)) byCategory.set(feat.category, [...(byCategory.get(feat.category) ?? []), feat]);
+  return [...byCategory].map(([category, list]) => ({ category, label: featCategoryInfo(category).plural, feats: list }));
+}
+
 /**
  * Filtre les dons. Dans une même catégorie de filtre, les valeurs cochées sont combinées en « OU » ;
  * entre filtres, en « ET ». Résultat trié par catégorie (ordre de DND_FEAT_CATEGORIES) puis par nom.
@@ -152,10 +163,7 @@ export function filterFeats(feats: DndFeat[], filters: DndFeatFilters): DndFeat[
       if (filters.sources.length && !filters.sources.includes(feat.source_book?.trim() ?? "")) return false;
       return true;
     })
-    .sort(
-      (a, b) =>
-        (CATEGORY_ORDER.get(a.category) ?? 99) - (CATEGORY_ORDER.get(b.category) ?? 99) || a.name.localeCompare(b.name, "fr"),
-    );
+    .sort(compareFeats);
 }
 
 /** Sources distinctes présentes dans la liste, triées. */

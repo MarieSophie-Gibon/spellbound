@@ -1,10 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FilterChip as Chip, FilterGroup as Group } from "@/components/compendium/dnd/DndFilterChips";
 import { TRI_STATE_OPTIONS, toggleValue } from "@/components/compendium/dnd/dndFilterUtils";
 import { Award, ChevronsDownUp, Loader2, Maximize2, Minimize2, Plus, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import type { DndFeat, DndFeatFilters } from "@/types/dnd/feats";
-import { DND_FEAT_CATEGORIES, countActiveFeatFilters, createEmptyFeatFilters, featCategoryInfo, filterFeats, listFeatSources } from "@/types/dnd/feats";
+import { DND_FEAT_CATEGORIES, countActiveFeatFilters, createEmptyFeatFilters, filterFeats, groupFeatsByCategory, listFeatSources } from "@/types/dnd/feats";
 import { DndFeatCard } from "@/components/compendium/dnd/dons/DndFeatCard";
+
+/** Durée d'ouverture d'une carte (duration-200) : on défile une fois la carte dépliée. */
+const CARD_OPEN_MS = 220;
 
 interface DndFeatListProps {
   feats: DndFeat[];
@@ -17,6 +20,8 @@ interface DndFeatListProps {
   onCreate?: () => void;
   onEdit?: (feat: DndFeat) => void;
   onDelete?: (feat: DndFeat) => void;
+  /** Don choisi dans la barre latérale : déplié et amené à l'écran. Un nouvel objet à chaque clic. */
+  selection?: { id: string } | null;
 }
 
 function FeatFiltersPanel({
@@ -83,18 +88,34 @@ function FeatFiltersPanel({
   );
 }
 
-export function DndFeatList({ feats, isLoading, error, readOnly, isFullscreen, onToggleFullscreen, onCreate, onEdit, onDelete }: DndFeatListProps) {
+export function DndFeatList({ feats, isLoading, error, readOnly, isFullscreen, onToggleFullscreen, onCreate, onEdit, onDelete, selection = null }: DndFeatListProps) {
   const [filters, setFilters] = useState(createEmptyFeatFilters);
   const [showFilters, setShowFilters] = useState(false);
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set());
 
   const sourceOptions = useMemo(() => listFeatSources(feats), [feats]);
   const visibleFeats = useMemo(() => filterFeats(feats, filters), [feats, filters]);
-  const groups = useMemo(() => {
-    const byCategory = new Map<string, DndFeat[]>();
-    for (const feat of visibleFeats) byCategory.set(feat.category, [...(byCategory.get(feat.category) ?? []), feat]);
-    return [...byCategory.entries()];
-  }, [visibleFeats]);
+  const groups = useMemo(() => groupFeatsByCategory(visibleFeats), [visibleFeats]);
+
+  const listRef = useRef<HTMLDivElement>(null);
+  const [followedSelection, setFollowedSelection] = useState<{ id: string } | null>(null);
+  if (selection !== followedSelection) {
+    setFollowedSelection(selection);
+    if (selection) {
+      setOpenIds((prev) => new Set(prev).add(selection.id));
+      // Un don masqué par les filtres doit quand même s'afficher quand on le choisit.
+      if (!visibleFeats.some((f) => f.id === selection.id)) setFilters(createEmptyFeatFilters());
+    }
+  }
+  useEffect(() => {
+    if (!selection) return;
+    const timer = setTimeout(() => {
+      listRef.current
+        ?.querySelector(`[data-feat-id="${selection.id}"]`)
+        ?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }, CARD_OPEN_MS);
+    return () => clearTimeout(timer);
+  }, [selection]);
 
   const activeFilterCount = countActiveFeatFilters({ ...filters, search: "" });
   const toggleOpen = (id: string) =>
@@ -226,23 +247,24 @@ export function DndFeatList({ feats, isLoading, error, readOnly, isFullscreen, o
           </button>
         </div>
       ) : (
-        <div className="space-y-4">
-          {groups.map(([category, list]) => (
+        <div ref={listRef} className="space-y-4">
+          {groups.map(({ category, label, feats: list }) => (
             <section key={category} className="space-y-1.5">
               <h2 className="text-[10px] uppercase tracking-widest text-[#E3CCCD]/60 font-semibold px-1">
-                {featCategoryInfo(category).plural} <span className="text-white/30">({list.length})</span>
+                {label} <span className="text-white/30">({list.length})</span>
               </h2>
               <div className="space-y-1.5">
                 {list.map((feat) => (
-                  <DndFeatCard
-                    key={feat.id}
-                    feat={feat}
-                    isOpen={openIds.has(feat.id)}
-                    onToggle={() => toggleOpen(feat.id)}
-                    readOnly={readOnly}
-                    onEdit={onEdit}
-                    onDelete={onDelete}
-                  />
+                  <div key={feat.id} data-feat-id={feat.id} className="scroll-mt-3">
+                    <DndFeatCard
+                      feat={feat}
+                      isOpen={openIds.has(feat.id)}
+                      onToggle={() => toggleOpen(feat.id)}
+                      readOnly={readOnly}
+                      onEdit={onEdit}
+                      onDelete={onDelete}
+                    />
+                  </div>
                 ))}
               </div>
             </section>

@@ -31,7 +31,7 @@ import {
   DndBackgroundsSidebarSummary,
   DndCompendiumContent,
   DndEquipmentSidebarSummary,
-  DndFeatsSidebarSummary,
+  DndFeatsSidebarList,
   DndSpeciesSidebarList,
   DndClassesSidebarList,
   DndMonstersSidebarList,
@@ -64,6 +64,8 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
   const [dndCreateSection, setDndCreateSection] = useState<DndSection | null>(null);
   const [dndSelectedSpeciesId, setDndSelectedSpeciesId] = useState<string | null>(null);
   const [dndSelectedClassId, setDndSelectedClassId] = useState<string | null>(null);
+  // Objet (et non id) : recliquer sur le même don le ramène à l'écran.
+  const [dndFeatSelection, setDndFeatSelection] = useState<{ id: string } | null>(null);
   const [dndSelectedMonsterId, setDndSelectedMonsterId] = useState<string | null>(null);
   // Mobile : vrai quand le contenu D&D (fiche, liste de sorts…) est ouvert par-dessus la liste.
   const [dndMobileContentOpen, setDndMobileContentOpen] = useState(false);
@@ -449,7 +451,7 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
               especes: <DndSpeciesSidebarList campaignId={campaignId} selectedId={dndSelectedSpeciesId} onSelect={setDndSelectedSpeciesId} />,
               historiques: <DndBackgroundsSidebarSummary campaignId={campaignId} />,
               sorts: <DndSpellsSidebarSummary campaignId={campaignId} />,
-              dons: <DndFeatsSidebarSummary campaignId={campaignId} />,
+              dons: <DndFeatsSidebarList campaignId={campaignId} selectedId={dndFeatSelection?.id} onSelect={(id) => setDndFeatSelection({ id })} />,
               equipements: <DndEquipmentSidebarSummary campaignId={campaignId} />,
               bestiaire: (
                 <DndMonstersSidebarList
@@ -480,6 +482,7 @@ export function Compendium({ onBack, campaignId, readOnly = false, isOwner = fal
       onSelectSpecies={setDndSelectedSpeciesId}
       selectedClassId={dndSelectedClassId}
       onSelectClass={setDndSelectedClassId}
+      featSelection={dndFeatSelection}
       selectedMonsterId={dndSelectedMonsterId}
       onSelectMonster={setDndSelectedMonsterId}
       hideCampaignMonsters={hideDndCampaignMonsters}
